@@ -65,6 +65,17 @@ enum TestRoute {
 }
 
 @sRoute
+enum PrefixRoute {
+    case product
+    case productReviews
+    case cart
+
+    var screen: some View {
+        EmptyView()
+    }
+}
+
+@sRoute
 enum AppRoute {
     case main(SRRouter<AppRoute>)
     case login

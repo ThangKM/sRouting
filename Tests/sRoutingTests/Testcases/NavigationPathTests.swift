@@ -44,6 +44,19 @@ struct NavigationPathTests {
     }
     
     @Test
+    func testPopToTargetIgnoresPathPrefixedByTarget() throws {
+        path.push(to: PrefixRoute.product)
+        path.push(to: PrefixRoute.productReviews)
+        path.push(to: PrefixRoute.cart)
+
+        path.pop(to: PrefixRoute.Paths.product)
+
+        #expect(path.stack.count == 1)
+        let lastPath = try #require(path.stack.last)
+        #expect(lastPath.hasSuffix(PrefixRoute.Paths.product.rawValue))
+    }
+
+    @Test
     func testPopToRoot() {
         path.push(to: TestRoute.emptyScreen)
         path.push(to: TestRoute.home)
