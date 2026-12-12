@@ -186,6 +186,57 @@ struct RouterModifierTests {
     }
     
     @Test
+    func testNewPresentationReplacesActiveOne() async throws {
+        let box = ValueBox(value: (alert: true, sheet: false))
+        let sut = TestScreen(router: router, tests: .init(didChangeTransition: { view in
+            box.update(with: (view.isActiveAlert, view.isActiveSheet))
+        }))
+        ViewHosting.host(view: sut)
+        try await Task.sleep(for: .milliseconds(10))
+        router.show(alert: .timeOut)
+        try await Task.sleep(for: .milliseconds(150))
+        router.trigger(to: .emptyScreen, with: .sheet)
+        try await Task.sleep(for: .milliseconds(10))
+        #expect(!box.value.alert)
+        #expect(box.value.sheet)
+    }
+
+    @Test
+    func testSheetKeepsRouteWhenRouterTransitionChanges() async throws {
+        let box = ValueBox<TestRoute?>(value: nil)
+        let sut = TestScreen(router: router, tests: .init(didChangeTransition: { view in
+            box.update(with: view.presentedRoute)
+        }))
+        ViewHosting.host(view: sut)
+        try await Task.sleep(for: .milliseconds(10))
+        router.trigger(to: .emptyScreen, with: .sheet)
+        try await Task.sleep(for: .milliseconds(10))
+        router.trigger(to: .home, with: .push)
+        try await Task.sleep(for: .milliseconds(10))
+        #expect(box.value == .emptyScreen)
+    }
+
+    @Test
+    func testDismissClearsPresentedRoute() async throws {
+        let box = ValueBox<TestRoute?>(value: .home)
+        var action: ActionBox?
+        let sut = TestScreen(router: router, tests: .init(didChangeTransition: { view in
+            box.update(with: view.presentedRoute)
+            action = .init(action: {
+                view.resetActiveState()
+            })
+        }))
+        ViewHosting.host(view: sut)
+        try await Task.sleep(for: .milliseconds(10))
+        router.trigger(to: .emptyScreen, with: .sheet)
+        try await Task.sleep(for: .milliseconds(10))
+        action?.execute()
+        try await Task.sleep(for: .milliseconds(10))
+        #expect(router.transition == .none)
+        #expect(box.value == nil)
+    }
+
+    @Test
     func testActiveConfirmationDialog() async throws {
         #if os(iOS)
         guard !usesAnchoredDialog else { return }
