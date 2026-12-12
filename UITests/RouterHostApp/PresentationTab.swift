@@ -6,7 +6,8 @@
 //
 
 import SwiftUI
-import sRouting
+// @testable: reads SRContext.presentedModalCount (internal) so UI tests can check it. Debug builds only.
+@testable import sRouting
 
 /// Delay between the two triggers of a scenario. Long enough that XCUITest's idle wait after a tap
 /// finishes before the second trigger fires.
@@ -14,8 +15,17 @@ private let secondTriggerDelay: Duration = .seconds(3)
 
 struct PresentationTab: View {
 
+    @Environment(HostEvents.self) private var events
     @State private var routerA = SRRouter(ProbeRoute.self)
+    /// Updated only by onDismiss actions A passes when it presents: proves the callback lands in A.
+    @State private var refreshedInA = 0
     @State private var routerB = SRRouter(ProbeRoute.self)
+
+    /// Counts each onDismiss call in the events line as `refresh=N`.
+    private var refresh: AsyncActionVoid {
+        let events = events
+        return .init { @MainActor in events.refreshes += 1 }
+    }
 
     private func later(_ steps: Int = 1, _ action: @escaping @MainActor () -> Void) {
         Task { @MainActor in
@@ -27,6 +37,7 @@ struct PresentationTab: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 10) {
+                Text("A refreshed=\(refreshedInA)").accessibilityIdentifier("a-refreshed")
                 VStack(spacing: 10) {
                     Button("A sheet") { routerA.trigger(to: .sheetA, with: .sheet) }
                     Button("A cover") { routerA.trigger(to: .coverA, with: .present) }
@@ -35,6 +46,38 @@ struct PresentationTab: View {
                         .onDialogRouting(of: routerA, for: .a)
                     Button("A popover") { routerA.show(popover: .a) }
                         .onPopoverRouting(of: routerA, for: .a)
+                    Button("A sheet refreshes A") {
+                        routerA.trigger(to: .sheetA, with: .sheet, onDismiss: .init { @MainActor in
+                            refreshedInA += 1
+                        })
+                    }
+                    Button("A cover refreshes A") {
+                        routerA.trigger(to: .coverA, with: .present, onDismiss: .init { @MainActor in
+                            refreshedInA += 1
+                        })
+                    }
+                    Button("A sheet notify") {
+                        routerA.trigger(to: .sheetA, with: .sheet, onDismiss: refresh)
+                    }
+                    Button("A cover notify") {
+                        routerA.trigger(to: .coverA, with: .present, onDismiss: refresh)
+                    }
+                    Button("A sheet notify twice") {
+                        routerA.trigger(to: .sheetA, with: .sheet, onDismiss: refresh)
+                        later { routerA.trigger(to: .sheetA, with: .sheet, onDismiss: refresh) }
+                    }
+                    Button("A sheet notify, then A sheetB") {
+                        routerA.trigger(to: .sheetA, with: .sheet, onDismiss: refresh)
+                        later { routerA.trigger(to: .sheetB, with: .sheet) }
+                    }
+                    Button("A sheet notify, then A alert") {
+                        routerA.trigger(to: .sheetA, with: .sheet, onDismiss: refresh)
+                        later { routerA.show(alert: .a) }
+                    }
+                    Button("A sheet notify, then dismissAll") {
+                        routerA.trigger(to: .sheetA, with: .sheet, onDismiss: refresh)
+                        later { routerA.dismissAll() }
+                    }
                     Button("A sheet, then A sheetB") {
                         routerA.trigger(to: .sheetA, with: .sheet)
                         later { routerA.trigger(to: .sheetB, with: .sheet) }
@@ -147,11 +190,13 @@ struct PresentationTab: View {
 struct PresentedScreen: View {
 
     let name: String
+    @Environment(SRContext.self) private var context: SRContext?
     @State private var router = SRRouter(ProbeRoute.self)
 
     var body: some View {
         VStack(spacing: 20) {
             Text(name).accessibilityIdentifier("screen-\(name)")
+            Text("modals=\(context?.presentedModalCount ?? -1)").accessibilityIdentifier("\(name)-modals")
             Button("Close \(name)") { router.dismiss() }
             Button("\(name) inner alert") { router.show(alert: .b) }
             Button("\(name) inner sheet") { router.trigger(to: .sheetB, with: .sheet) }

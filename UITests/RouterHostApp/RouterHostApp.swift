@@ -21,10 +21,11 @@ final class HostEvents {
     var tabChanges = 0
     var doubleTaps = 0
     var dismissAlls = 0
+    var refreshes = 0
     var stackPaths: [String] = []
 
     var summary: String {
-        "tab=\(tabChanges) double=\(doubleTaps) dismissAll=\(dismissAlls) stack=\(stackPaths.count)"
+        "tab=\(tabChanges) double=\(doubleTaps) dismissAll=\(dismissAlls) stack=\(stackPaths.count) refresh=\(refreshes)"
     }
 }
 

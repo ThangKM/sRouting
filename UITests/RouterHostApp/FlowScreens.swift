@@ -6,7 +6,8 @@
 //
 
 import SwiftUI
-import sRouting
+// @testable: reads SRContext.presentedModalCount (internal) so UI tests can check it. Debug builds only.
+@testable import sRouting
 
 @Observable
 @sRouteCoordinator(stacks: "flow")
@@ -40,6 +41,7 @@ struct FlowScreen: View {
     var body: some View {
         VStack(spacing: 12) {
             Text(name).accessibilityIdentifier("screen-\(name)")
+            Text("modals=\(context.presentedModalCount)").accessibilityIdentifier("\(name)-modals")
             Button("\(name) push step") { router.trigger(to: .flowStep, with: .push) }
             Button("\(name) open nested") { router.openCoordinator(route: FlowRoute.nestedFlow, with: .sheet) }
             Button("\(name) dismiss coordinator") { router.dismissCoordinator() }
@@ -61,11 +63,13 @@ struct FlowScreen: View {
 
 struct FlowStepScreen: View {
 
+    @Environment(SRContext.self) private var context: SRContext?
     @State private var router = SRRouter(FlowRoute.self)
 
     var body: some View {
         VStack(spacing: 12) {
             Text("flowStep").accessibilityIdentifier("screen-flowStep")
+            Text("modals=\(context?.presentedModalCount ?? -1)").accessibilityIdentifier("flowStep-modals")
             Button("flowStep pop") { router.pop() }
             Button("flowStep dismiss coordinator") { router.dismissCoordinator() }
         }

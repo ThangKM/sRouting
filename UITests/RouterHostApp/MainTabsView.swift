@@ -6,12 +6,14 @@
 //
 
 import SwiftUI
-import sRouting
+// @testable: reads SRContext.presentedModalCount (internal) so UI tests can check it. Debug builds only.
+@testable import sRouting
 
 struct MainTabsView: View {
 
     @Environment(HostCoordinator.self) private var coordinator
     @Environment(HostEvents.self) private var events
+    @Environment(SRContext.self) private var context
 
     var body: some View {
         @Bindable var emitter = coordinator.emitter
@@ -38,7 +40,7 @@ struct MainTabsView: View {
         .onDoubleTapTabItem { _ in events.doubleTaps += 1 }
         .onDismissAllChange { events.dismissAlls += 1 }
         .safeAreaInset(edge: .top) {
-            Text(events.summary)
+            Text("\(events.summary) modals=\(context.presentedModalCount)")
                 .font(.caption)
                 .accessibilityIdentifier("events")
         }
