@@ -1,0 +1,35 @@
+name: UI Testing
+
+on:
+  # Run by hand from Actions → UI Testing → Run workflow, on any branch.
+  workflow_dispatch:
+  # Gate releases: run the UI tests on every pull request into main.
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  Run_UI_Tests:
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+    - uses: actions/checkout@v4
+    - name: Select Xcode version
+      run: sudo xcode-select -s '/Applications/Xcode_26.2.app/Contents/Developer'
+    - name: Show current version of Xcode
+      run: xcodebuild -version
+    - name: Run UI tests
+      working-directory: UITests
+      # Build swift-syntax from source: the prebuilt swift-syntax Xcode downloads doesn't match the runner's SDK.
+      run: >
+        xcodebuild test
+        -project sRoutingUITests.xcodeproj
+        -scheme RouterHostApp
+        -destination 'platform=iOS Simulator,name=iPhone 17'
+        -IDEPackageEnablePrebuilts=NO
+        -resultBundlePath UITestResults.xcresult
+    - name: Upload test results
+      if: failure()
+      uses: actions/upload-artifact@v4
+      with:
+        name: UITestResults
+        path: UITests/UITestResults.xcresult
