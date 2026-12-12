@@ -14,6 +14,10 @@ public final class SRRouter<Route> where Route: SRRoute {
     public typealias ErrorHandler = @Sendable (_ error: Error?) -> Void
     
     private(set) var transition: SRTransition<Route> = .none
+
+    /// True from when this router's sheet or full screen cover is presented until it has finished closing.
+    /// Anchored dialogs and popovers wait for it, since UIKit can't present them while it is still on screen.
+    internal var isPresentingModal: Bool = false
     
     public init(_ route: Route.Type) { }
     

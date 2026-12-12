@@ -239,7 +239,7 @@ struct RouterModifierTests {
     @Test
     func testActiveConfirmationDialog() async throws {
         #if os(iOS)
-        guard !usesAnchoredDialog else { return }
+        guard !usesAnchoredPresentation else { return }
         #endif
         let waiter = Waiter()
         let box = ValueBox(value: false)
@@ -258,7 +258,7 @@ struct RouterModifierTests {
     @Test
     func testResetRouterTransitionByDialog() async throws {
         #if os(iOS)
-        guard !usesAnchoredDialog else { return }
+        guard !usesAnchoredPresentation else { return }
         #endif
         var action: ActionBox?
         let sut = TestScreen(router: router, tests: .init(didChangeTransition: { view in
@@ -347,8 +347,8 @@ struct RouterModifierTests {
 
     #if os(iOS)
     @Test
-    func testActivePopover_Phone() async throws {
-        guard UIDevice.current.userInterfaceIdiom == .phone else { return }
+    func testActivePopover_NotAnchored() async throws {
+        guard !usesAnchoredPresentation else { return }
         let waiter = Waiter()
         let box = ValueBox(value: false)
         let sut = TestScreen(router: router, tests: .init(didChangeTransition: { view in
@@ -364,8 +364,8 @@ struct RouterModifierTests {
     }
     
     @Test
-    func testResetRouterTransitionByPopover_Phone() async throws {
-        guard UIDevice.current.userInterfaceIdiom == .phone else { return }
+    func testResetRouterTransitionByPopover_NotAnchored() async throws {
+        guard !usesAnchoredPresentation else { return }
         var action: ActionBox?
         let sut = TestScreen(router: router, tests: .init(didChangeTransition: { view in
             action = .init(action: {
@@ -382,8 +382,8 @@ struct RouterModifierTests {
     }
     
     @Test
-    func testRouterActivePopover_Pad() async throws {
-        guard UIDevice.current.userInterfaceIdiom == .pad else { return }
+    func testRouterActivePopover_Anchored() async throws {
+        guard usesAnchoredPresentation else { return }
         var isActive = false
         let sut = PopoverScreen(router: router, tests: .init(didChangeTransition: { view in
             isActive = view.isActivePopover
@@ -396,8 +396,8 @@ struct RouterModifierTests {
     }
     
     @Test
-    func testResetRouterTransitionByPopover_Pad() async throws {
-        guard UIDevice.current.userInterfaceIdiom == .pad else { return }
+    func testResetRouterTransitionByPopover_Anchored() async throws {
+        guard usesAnchoredPresentation else { return }
         var action: ActionBox?
         let waiter = Waiter()
         let sut = PopoverScreen(router: router, tests: .init(didChangeTransition: { view in
@@ -417,7 +417,7 @@ struct RouterModifierTests {
     
     @Test
     func testOnDialogRouterActiveConfirmationDialog() async throws {
-        guard usesAnchoredDialog else { return }
+        guard usesAnchoredPresentation else { return }
         var isActive = false
         let sut = DialogScreen(router: router, tests: .init(didChangeTransition: { view in
             isActive = view.isActiveDialog
@@ -431,7 +431,7 @@ struct RouterModifierTests {
     
     @Test
     func testOnDialogRouterResetRouterTransitionByDialog() async throws {
-        guard usesAnchoredDialog else { return }
+        guard usesAnchoredPresentation else { return }
         var action: ActionBox?
         let waiter = Waiter()
         let sut = DialogScreen(router: router, tests: .init(didChangeTransition: { view in
@@ -447,6 +447,153 @@ struct RouterModifierTests {
         action?.execute()
         try await Task.sleep(for: .milliseconds(50))
         #expect(router.transition == .none)
+    }
+
+    // MARK: Anchored dialog / popover never stay active behind another presentation
+
+    @Test
+    func testAnchoredDialogClosesWhenRouterPresentsSomethingElse() async throws {
+        guard usesAnchoredPresentation else { return }
+        let box = ValueBox<DialogRouterModifier<TestRoute>?>(value: nil)
+        let sut = DialogScreen(router: router, tests: .init(didChangeTransition: { box.update(with: $0) }))
+        ViewHosting.host(view: sut)
+        router.show(dialog: .confirmOK)
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(box.value?.isActiveDialog == true)
+        router.trigger(to: .home, with: .sheet)
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(box.value?.isActiveDialog == false)
+    }
+
+    @Test
+    func testAnchoredDialogClosesOnDismissAll() async throws {
+        guard usesAnchoredPresentation else { return }
+        let box = ValueBox<DialogRouterModifier<TestRoute>?>(value: nil)
+        let sut = DialogScreen(router: router, tests: .init(didChangeTransition: { box.update(with: $0) }))
+            .environment(context)
+        ViewHosting.host(view: sut)
+        router.show(dialog: .confirmOK)
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(box.value?.isActiveDialog == true)
+        context.dismissAll()
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(box.value?.isActiveDialog == false)
+    }
+
+    @Test
+    func testAnchoredPopoverClosesWhenRouterPresentsSomethingElse() async throws {
+        guard usesAnchoredPresentation else { return }
+        let box = ValueBox<OnPopoverOfRouter<TestRoute>?>(value: nil)
+        let sut = PopoverScreen(router: router, tests: .init(didChangeTransition: { box.update(with: $0) }))
+        ViewHosting.host(view: sut)
+        router.show(popover: .testPopover)
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(box.value?.isActivePopover == true)
+        router.show(alert: .timeOut)
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(box.value?.isActivePopover == false)
+    }
+
+    @Test
+    func testAnchoredPopoverClosesOnDismissAll() async throws {
+        guard usesAnchoredPresentation else { return }
+        let box = ValueBox<OnPopoverOfRouter<TestRoute>?>(value: nil)
+        let sut = PopoverScreen(router: router, tests: .init(didChangeTransition: { box.update(with: $0) }))
+            .environment(context)
+        ViewHosting.host(view: sut)
+        router.show(popover: .testPopover)
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(box.value?.isActivePopover == true)
+        context.dismissAll()
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(box.value?.isActivePopover == false)
+    }
+
+    @Test
+    func testRouterMarksModalWhileSheetIsShown() async throws {
+        let sut = TestScreen(router: router, tests: nil)
+        ViewHosting.host(view: sut)
+        try await Task.sleep(for: .milliseconds(10))
+        #expect(router.isPresentingModal == false)
+        router.trigger(to: .home, with: .sheet)
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(router.isPresentingModal == true)
+    }
+
+    @Test
+    func testAnchoredPopoverWaitsForModalToClose() async throws {
+        guard usesAnchoredPresentation else { return }
+        let box = ValueBox<OnPopoverOfRouter<TestRoute>?>(value: nil)
+        let sut = PopoverScreen(router: router, tests: .init(didChangeTransition: { box.update(with: $0) }))
+        ViewHosting.host(view: sut)
+        router.isPresentingModal = true
+        router.show(popover: .testPopover)
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(box.value == nil, "must not show while a sheet is still on screen")
+        router.isPresentingModal = false
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(box.value?.isActivePopover == true, "shows once the sheet has closed")
+    }
+
+    @Test
+    func testAnchoredDialogWaitsForModalToClose() async throws {
+        guard usesAnchoredPresentation else { return }
+        let box = ValueBox<DialogRouterModifier<TestRoute>?>(value: nil)
+        let sut = DialogScreen(router: router, tests: .init(didChangeTransition: { box.update(with: $0) }))
+        ViewHosting.host(view: sut)
+        router.isPresentingModal = true
+        router.show(dialog: .confirmOK)
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(box.value == nil, "must not show while a sheet is still on screen")
+        router.isPresentingModal = false
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(box.value?.isActiveDialog == true, "shows once the sheet has closed")
+    }
+
+    @Test
+    func testAnchoredPopoverWaitIsCancelledByAnotherPresentation() async throws {
+        guard usesAnchoredPresentation else { return }
+        let box = ValueBox<OnPopoverOfRouter<TestRoute>?>(value: nil)
+        let sut = PopoverScreen(router: router, tests: .init(didChangeTransition: { box.update(with: $0) }))
+        ViewHosting.host(view: sut)
+        router.isPresentingModal = true
+        router.show(popover: .testPopover)
+        try await Task.sleep(for: .milliseconds(50))
+        router.show(alert: .timeOut)
+        try await Task.sleep(for: .milliseconds(50))
+        router.isPresentingModal = false
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(box.value == nil, "a newer presentation cancels the waiting popover")
+    }
+
+    @Test
+    func testRouterClosesSheetBeforeAnchoredDialog() async throws {
+        guard usesAnchoredPresentation else { return }
+        let box = ValueBox<RouterModifier<TestRoute>?>(value: nil)
+        let sut = TestScreen(router: router, tests: .init(didChangeTransition: { box.update(with: $0) }))
+        ViewHosting.host(view: sut)
+        try await Task.sleep(for: .milliseconds(10))
+        router.trigger(to: .home, with: .sheet)
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(box.value?.isActiveSheet == true)
+        router.show(dialog: .confirmOK)
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(box.value?.isActiveSheet == false)
+    }
+
+    @Test
+    func testRouterClosesSheetBeforeAnchoredPopover() async throws {
+        guard usesAnchoredPresentation else { return }
+        let box = ValueBox<RouterModifier<TestRoute>?>(value: nil)
+        let sut = TestScreen(router: router, tests: .init(didChangeTransition: { box.update(with: $0) }))
+        ViewHosting.host(view: sut)
+        try await Task.sleep(for: .milliseconds(10))
+        router.trigger(to: .home, with: .sheet)
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(box.value?.isActiveSheet == true)
+        router.show(popover: .testPopover)
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(box.value?.isActiveSheet == false)
     }
     
     @Test
@@ -511,7 +658,8 @@ fileprivate final class ValueBox<T> {
 /// Mirrors the library: confirmation dialogs are presented by `onDialogRouting` (anchored)
 /// on iPad and on iOS 26+, and by `onRouting` otherwise.
 @MainActor
-private var usesAnchoredDialog: Bool {
+/// Dialogs and popovers are presented anchored to their source view on iOS 26+ and on iPad.
+private var usesAnchoredPresentation: Bool {
     if #available(iOS 26.0, *) { return true }
     return UIDevice.current.userInterfaceIdiom == .pad
 }

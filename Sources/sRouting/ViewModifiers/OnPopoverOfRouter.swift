@@ -12,26 +12,29 @@ struct OnPopoverOfRouter<Route>: ViewModifier where Route: SRRoute {
     private let popoverRoute: Route.PopoverRoute
     private let router: SRRouter<Route>
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(SRContext.self) private var context: SRContext?
     
     ///Action test holder
     private let tests: UnitTestActions<Self>?
     
     /// Active state of popover
     @State private(set) var isActivePopover: Bool = false
+    /// The popover was requested while the router's sheet or cover is still closing.
+    @State private var isWaitingForModal: Bool = false
   
     @MainActor
     private var popoverAnchor: PopoverAttachmentAnchor {
-        router.transition.popover?.attachmentAnchor ?? .rect(.bounds)
+        popoverRoute.attachmentAnchor
     }
     
     @MainActor
     private var popoverEdge: Edge? {
-        router.transition.popover?.arrowEdge
+        popoverRoute.arrowEdge
     }
     
     @MainActor
     private var popoverContent: some View {
-        router.transition.popover?.content
+        popoverRoute.content
     }
     
     init(router: SRRouter<Route>, popover: Route.PopoverRoute, tests: UnitTestActions<Self>? = nil) {
@@ -42,7 +45,7 @@ struct OnPopoverOfRouter<Route>: ViewModifier where Route: SRRoute {
     
     func body(content: Content) -> some View {
         #if os(iOS)
-        if UIDevice.current.userInterfaceIdiom == .pad {
+        if usesAnchoredPopover {
             main(content: content)
         } else {
             content
@@ -60,20 +63,33 @@ struct OnPopoverOfRouter<Route>: ViewModifier where Route: SRRoute {
                  arrowEdge: popoverEdge,
                  content: {
             popoverContent
+                // Stay a popover anchored to the source view on iPhone instead of adapting to a sheet.
+                .presentationCompactAdaptation(.popover)
         })
         .onChange(of: router.transition, { oldValue, newValue in
-            #if os(iOS)
-            guard newValue.type == .popover
-                    && UIDevice.current.userInterfaceIdiom == .pad
-                    && newValue.popover == popoverRoute else { return }
-            isActivePopover = true
-            tests?.didChangeTransition?(self)
-            #else
-            guard newValue.type == .popover
-                    && newValue.popover == popoverRoute else { return }
-            isActivePopover = true
-            tests?.didChangeTransition?(self)
-            #endif
+            if newValue.popover == popoverRoute {
+                #if os(iOS)
+                guard usesAnchoredPopover else { return }
+                #endif
+                if router.isPresentingModal {
+                    isWaitingForModal = true
+                } else {
+                    activate()
+                }
+            } else if newValue.isPresentation {
+                // Another presentation from this router replaces the popover: close it so it can't stay active.
+                isWaitingForModal = false
+                isActivePopover = false
+            }
+        })
+        .onChange(of: router.isPresentingModal, { oldValue, newValue in
+            guard !newValue, isWaitingForModal else { return }
+            isWaitingForModal = false
+            activate()
+        })
+        .onChange(of: context?.dismissAllSignal, { oldValue, newValue in
+            isWaitingForModal = false
+            resetActiveState()
         })
         .onChange(of: isActivePopover, { oldValue, newValue in
             guard oldValue && !newValue else { return }
@@ -83,6 +99,13 @@ struct OnPopoverOfRouter<Route>: ViewModifier where Route: SRRoute {
 }
  
 extension OnPopoverOfRouter {
+
+    @MainActor
+    private func activate() {
+        isActivePopover = true
+        tests?.didChangeTransition?(self)
+    }
+
     /// Reset all active state to false
     @MainActor
     func resetActiveState() {
@@ -97,9 +120,17 @@ extension OnPopoverOfRouter {
     }
 }
 
+#if os(iOS)
+/// On iOS 26+ and on iPad the popover is anchored to its source view; otherwise ``RouterModifier`` presents it.
+var usesAnchoredPopover: Bool {
+    if #available(iOS 26.0, *) { return true }
+    return UIDevice.current.userInterfaceIdiom == .pad
+}
+#endif
+
 extension View {
     
-    /// Show Popover on iPad at the anchor view.
+    /// Show Popover at the anchor view (iPad, and iPhone on iOS 26+).
     /// - Parameters:
     ///   - router: ``SRRouter``
     ///   - popover: ``SRPopoverRoute``
@@ -109,7 +140,7 @@ extension View {
     }
     
     
-    /// Show Popover on iPad at the anchor view (on test purpose).
+    /// Show Popover at the anchor view (on test purpose).
     /// - Parameters:
     ///   - router: ``SRRouter``
     ///   - popover: ``SRPopoverRoute``

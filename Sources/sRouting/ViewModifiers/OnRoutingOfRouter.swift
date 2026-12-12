@@ -67,11 +67,11 @@ struct RouterModifier<Route>: ViewModifier where Route: SRRoute {
     
     func body(content: Content) -> some View {
         content
-            .fullScreenCoverIfAvailable(item: $coverItem) { item in
+            .fullScreenCoverIfAvailable(item: $coverItem, onDismiss: modalDidDismiss) { item in
                 item.route.screen
                     .environment(context)
             }
-            .sheet(item: $sheetItem) { item in
+            .sheet(item: $sheetItem, onDismiss: modalDidDismiss) { item in
                 item.route.screen
                     .environment(context)
             }
@@ -157,6 +157,11 @@ extension RouterModifier {
         dismissPresentations()
     }
 
+    /// A sheet or cover finished closing. A replacement may already be on screen.
+    private func modalDidDismiss() {
+        router.isPresentingModal = isActiveSheet || isActivePresent
+    }
+
     /// Closes every presentation, so only one is ever on screen.
     private func dismissPresentations() {
         coverItem = nil
@@ -176,18 +181,18 @@ extension RouterModifier {
         case .present(let route):
             dismissPresentations()
             coverItem = .init(route: route)
+            router.isPresentingModal = true
         case .sheet(let route):
             dismissPresentations()
             sheetItem = .init(route: route)
+            router.isPresentingModal = true
         case .alert(let alert):
-            dismissPresentations()
-            self.alert = alert
+            showAlert(alert)
         case .confirmationDialog(let dialog):
             #if os(iOS)
-            if #available(iOS 26.0, *) {
-                break
-            }
-            if UIDevice.current.userInterfaceIdiom == .pad {
+            if usesAnchoredDialog {
+                // The anchored dialog shows it: close what this router shows first.
+                dismissPresentations()
                 break
             }
             showDialog(dialog)
@@ -196,12 +201,13 @@ extension RouterModifier {
             #endif
         case .popover(let popover):
             #if os(iOS)
-            if UIDevice.current.userInterfaceIdiom == .pad {
-                break
-            } else {
+            if usesAnchoredPopover {
+                // The anchored popover shows it: close what this router shows first.
                 dismissPresentations()
-                popoverItem = .init(popover: popover)
+                break
             }
+            dismissPresentations()
+            popoverItem = .init(popover: popover)
             #else
             break
             #endif
@@ -231,9 +237,31 @@ extension RouterModifier {
         tests?.didChangeTransition?(self)
     }
     
-    private func showDialog(_ dialog: Route.ConfirmationDialogRoute) {
+    /// An alert on screen can't change its content, so a new alert replacing an open one is shown on the
+    /// next update, after the open one is dismissed.
+    private func showAlert(_ alert: Route.AlertRoute) {
+        let replacesAlert = self.alert != nil
         dismissPresentations()
-        self.dialog = dialog
+        guard replacesAlert else {
+            self.alert = alert
+            return
+        }
+        Task { @MainActor in
+            self.alert = alert
+        }
+    }
+
+    /// Same as ``showAlert(_:)``: a dialog replacing an open dialog is shown after the open one is dismissed.
+    private func showDialog(_ dialog: Route.ConfirmationDialogRoute) {
+        let replacesDialog = self.dialog != nil
+        dismissPresentations()
+        guard replacesDialog else {
+            self.dialog = dialog
+            return
+        }
+        Task { @MainActor in
+            self.dialog = dialog
+        }
     }
 
     @MainActor
@@ -283,11 +311,12 @@ extension View {
     @ViewBuilder
     fileprivate func fullScreenCoverIfAvailable<Item: Identifiable, Destination: View>(
         item: Binding<Item?>,
+        onDismiss: (() -> Void)? = nil,
         @ViewBuilder content: @escaping (Item) -> Destination) -> some View {
         #if os(macOS)
         self
         #else
-        self.fullScreenCover(item: item, content: content)
+        self.fullScreenCover(item: item, onDismiss: onDismiss, content: content)
         #endif
     }
 

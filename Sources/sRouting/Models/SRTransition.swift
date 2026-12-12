@@ -130,6 +130,14 @@ extension SRTransition {
         return popover
     }
 
+    /// Whether this transition shows a modal presentation: full screen cover, sheet, alert, dialog or popover.
+    var isPresentation: Bool {
+        switch action {
+        case .present, .sheet, .alert, .confirmationDialog, .popover: true
+        default: false
+        }
+    }
+
     var tabIndex: (any IntRawRepresentable)? {
         guard case .selectTab(let tab) = action else { return nil }
         return tab
