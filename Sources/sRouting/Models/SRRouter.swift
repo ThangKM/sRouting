@@ -62,19 +62,32 @@ public final class SRRouter<Route> where Route: SRRoute {
     }
     
     /// Trigger to new screen
+    ///
+    /// `onDismiss` is the native `onDismiss` of `.sheet` and `.present` (full screen cover): it runs exactly
+    /// once, after the presented screen has finished closing, however it closes: swiped down, ``dismiss()``
+    /// from the presented screen, ``dismissAll()``, a coordinator dismissal, or another presentation from this
+    /// router replacing it. It isn't used for `.push`.
     /// - Parameters:
     ///   - route: Type of ``SRRoute``
     ///   - action: ``SRTriggerType``
     ///   - transaction: `Transaction`
+    ///   - onDismiss: Runs once the presented screen has been dismissed.
     ///
     /// ### Example
     /// ```swift
     /// router.trigger(to: .detailScreen, with: .push)
+    ///
+    /// router.trigger(to: .editItem(id), with: .sheet, onDismiss: .init {
+    ///     await viewModel.reload()
+    /// })
     /// ```
-    public func trigger(to route: Route, with action: SRTriggerType, and transaction: WithTransaction? = .none) {
-        transition = .init(with: route, and: action, transaction: transaction)
+    public func trigger(to route: Route,
+                        with action: SRTriggerType,
+                        and transaction: WithTransaction? = .none,
+                        onDismiss: AsyncActionVoid? = .none) {
+        transition = .init(with: route, and: action, transaction: transaction, onDismiss: onDismiss)
     }
-    
+
     /// Show an alert
     /// - Parameters:
     ///   - alert: ``SRAlertRoute``
@@ -87,7 +100,7 @@ public final class SRRouter<Route> where Route: SRRoute {
     public func show(alert: Route.AlertRoute, withTransaction transaction: WithTransaction? = .none) {
         transition = .init(with: alert, and: transaction)
     }
-    
+
     /// Dismiss or pop current screen
     ///
     /// ### Example

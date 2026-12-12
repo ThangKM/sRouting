@@ -122,6 +122,7 @@ extension OnPopoverOfRouter {
 
 #if os(iOS)
 /// On iOS 26+ and on iPad the popover is anchored to its source view; otherwise ``RouterModifier`` presents it.
+@MainActor
 var usesAnchoredPopover: Bool {
     if #available(iOS 26.0, *) { return true }
     return UIDevice.current.userInterfaceIdiom == .pad

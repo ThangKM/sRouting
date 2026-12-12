@@ -34,10 +34,13 @@ where Route: SRRoute {
     let transitionId: TimeIdentifier = .now
     let action: Action
     let transaction: WithTransaction?
+    /// Native `onDismiss` of the sheet or full screen cover this transition shows.
+    let onDismiss: AsyncActionVoid?
 
-    init(with action: Action, and transaction: WithTransaction? = .none) {
+    init(with action: Action, and transaction: WithTransaction? = .none, onDismiss: AsyncActionVoid? = .none) {
         self.action = action
         self.transaction = transaction
+        self.onDismiss = onDismiss
     }
 
     init(coordinator: CoordinatorRoute) {
@@ -64,12 +67,13 @@ where Route: SRRoute {
         self.init(with: .alert(alert), and: transaction)
     }
 
-    init(with route: Route, and trigger: SRTriggerType, transaction: WithTransaction? = .none) {
+    init(with route: Route, and trigger: SRTriggerType, transaction: WithTransaction? = .none,
+         onDismiss: AsyncActionVoid? = .none) {
         switch trigger {
         case .push: self.init(with: .push(route), and: transaction)
-        case .sheet: self.init(with: .sheet(route), and: transaction)
+        case .sheet: self.init(with: .sheet(route), and: transaction, onDismiss: onDismiss)
         #if os(iOS) || os(tvOS)
-        case .present: self.init(with: .present(route), and: transaction)
+        case .present: self.init(with: .present(route), and: transaction, onDismiss: onDismiss)
         #endif
         }
     }

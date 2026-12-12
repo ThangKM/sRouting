@@ -127,6 +127,7 @@ extension DialogRouterModifier {
 
 #if os(iOS)
 /// On iOS 26+ and on iPad the dialog is anchored to its source view; otherwise ``RouterModifier`` presents it.
+@MainActor
 var usesAnchoredDialog: Bool {
     if #available(iOS 26.0, *) { return true }
     return UIDevice.current.userInterfaceIdiom == .pad

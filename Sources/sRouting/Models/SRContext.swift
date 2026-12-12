@@ -17,6 +17,15 @@ public final class SRContext: Sendable {
     private(set) var dismissAllSignal: SignalChange = false
     
     private(set) var coordinatorRoute: CoordinatorRoute?
+
+    /// Sheets and full screen covers on screen in this context, from any router, counted until they have
+    /// finished closing. Deep links wait for it to reach zero after dismissing, so the next step reaches the
+    /// coordinator underneath instead of one that is still closing.
+    private(set) var presentedModalCount: Int = 0
+
+    /// The longest a deep link waits for presentations to finish closing, so it can never hang.
+    @ObservationIgnored
+    internal var modalCloseTimeout: Duration = .seconds(2)
     
     public var topCoordinator: SRRouteCoordinatorType? {
         coordinators.last?.coordinator
@@ -33,7 +42,7 @@ public final class SRContext: Sendable {
     }
     
     public func routing(_ routes: RoutingRoute...,
-                        waitDuration duration: Duration = .milliseconds(600)) async {
+                        waitDuration duration: Duration = .milliseconds(400)) async {
         let routeStream = AsyncStream { continuation in
             for route in routes {
                 continuation.yield(route)
@@ -103,8 +112,10 @@ extension SRContext {
         switch route {
         case .resetAll:
             resetAll()
+            await waitForPresentationsToClose()
         case .dismissAll:
             dismissAll()
+            await waitForPresentationsToClose()
         case .popToRoot:
             topCoordinator?.activeNavigation?.popToRoot()
         case .selectTabView(let tab):
@@ -125,6 +136,42 @@ extension SRContext {
         
         guard route.path != RoutingRoute.wait(.zero).path else { return }
         try? await Task.sleep(for: duration)
+    }
+}
+
+//MARK: - Presentations Handling
+extension SRContext {
+
+    /// A router started presenting a sheet or full screen cover.
+    internal func modalDidPresent() {
+        presentedModalCount += 1
+    }
+
+    /// A router's sheet or full screen cover finished closing.
+    internal func modalDidDismiss() {
+        presentedModalCount = max(0, presentedModalCount - 1)
+    }
+
+    /// Suspends (never blocks the main actor) until no sheet or cover is on screen, the timeout passes,
+    /// or the deep link's task is cancelled.
+    private func waitForPresentationsToClose() async {
+        let clock = ContinuousClock()
+        let deadline = clock.now.advanced(by: modalCloseTimeout)
+        while presentedModalCount > 0 {
+            guard clock.now < deadline else {
+                // Everything was told to close: a count left at the deadline is a router that stopped
+                // reporting (e.g. removed before its onDismiss). Reset it so later deep links don't keep
+                // waiting. A late onDismiss can't push it below zero.
+                presentedModalCount = 0
+                return
+            }
+            do {
+                try await Task.sleep(for: .milliseconds(100))
+            } catch {
+                // Cancelled: sleep would throw at once on every pass and spin until the deadline.
+                return
+            }
+        }
     }
 }
 

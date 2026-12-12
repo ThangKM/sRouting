@@ -236,6 +236,18 @@ struct RouterModifierTests {
         #expect(box.value == nil)
     }
 
+    // MARK: onDismiss (native sheet / full screen cover onDismiss)
+
+    @Test
+    func testTriggerCarriesOnDismissForSheetOnly() {
+        router.trigger(to: .home, with: .sheet, onDismiss: .init { })
+        #expect(router.transition.onDismiss != nil)
+        router.trigger(to: .home, with: .sheet)
+        #expect(router.transition.onDismiss == nil)
+        router.trigger(to: .home, with: .push, onDismiss: .init { })
+        #expect(router.transition.onDismiss == nil, "push has no native onDismiss")
+    }
+
     @Test
     func testActiveConfirmationDialog() async throws {
         #if os(iOS)

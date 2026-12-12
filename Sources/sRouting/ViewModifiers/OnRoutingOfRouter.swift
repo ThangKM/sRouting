@@ -40,6 +40,11 @@ struct RouterModifier<Route>: ViewModifier where Route: SRRoute {
     @State private var alert: Route.AlertRoute?
     /// Confirmation dialog shown by the router.
     @State private var dialog: Route.ConfirmationDialogRoute?
+    /// `onDismiss` of the cover or sheet on screen.
+    @State private var activeDismissActions: [DismissSlot: AsyncActionVoid] = [:]
+    /// `onDismiss` of sheets and covers that have ended. Run only from the native `onDismiss` of
+    /// `sheet` / `fullScreenCover`, once the screen has finished closing. Never tied to view lifecycle.
+    @State private var endedDismissActions: [AsyncActionVoid] = []
 
     var isActivePresent: Bool { coverItem != nil }
     var isActiveSheet: Bool { sheetItem != nil }
@@ -133,6 +138,12 @@ extension RouterModifier {
         let popover: Route.PopoverRoute
         var id: String { popover.identifier }
     }
+
+    /// Presentations with a native `onDismiss`.
+    enum DismissSlot: Hashable {
+        case cover
+        case sheet
+    }
 }
 
 extension RouterModifier {
@@ -159,7 +170,23 @@ extension RouterModifier {
 
     /// A sheet or cover finished closing. A replacement may already be on screen.
     private func modalDidDismiss() {
-        router.isPresentingModal = isActiveSheet || isActivePresent
+        // Closed by the user or the presented screen: SwiftUI wrote nil to the binding.
+        if !isActiveSheet { endDismissAction(of: .sheet) }
+        if !isActivePresent { endDismissAction(of: .cover) }
+        setPresentingModal(isActiveSheet || isActivePresent)
+        runEndedDismissActions()
+    }
+
+    /// Keeps the router's flag and the context's count of presented sheets and covers in step.
+    /// A sheet replaced by another counts as one presentation until the last one has closed.
+    private func setPresentingModal(_ presenting: Bool) {
+        guard router.isPresentingModal != presenting else { return }
+        router.isPresentingModal = presenting
+        if presenting {
+            context?.modalDidPresent()
+        } else {
+            context?.modalDidDismiss()
+        }
     }
 
     /// Closes every presentation, so only one is ever on screen.
@@ -169,6 +196,29 @@ extension RouterModifier {
         popoverItem = nil
         alert = nil
         dialog = nil
+        endDismissAction(of: .cover)
+        endDismissAction(of: .sheet)
+    }
+
+    /// The presentation in `slot` ended: queue its `onDismiss`. Each callback is queued at most once.
+    private func endDismissAction(of slot: DismissSlot) {
+        guard let action = activeDismissActions.removeValue(forKey: slot) else { return }
+        endedDismissActions.append(action)
+    }
+
+    /// The same route is triggered again while on screen: SwiftUI keeps that one screen, so its single
+    /// dismissal must run a single action. Drop the old one; the new trigger's action replaces it.
+    private func dropDismissAction(of slot: DismissSlot) {
+        activeDismissActions[slot] = nil
+    }
+
+    private func runEndedDismissActions() {
+        guard !endedDismissActions.isEmpty else { return }
+        let actions = endedDismissActions
+        endedDismissActions.removeAll()
+        for action in actions {
+            action.execute()
+        }
     }
     
     /// Observe the transition change from router
@@ -179,13 +229,17 @@ extension RouterModifier {
         case .push(let route):
             navigationPath?.push(to: route)
         case .present(let route):
+            if coverItem?.route == route { dropDismissAction(of: .cover) }
             dismissPresentations()
             coverItem = .init(route: route)
-            router.isPresentingModal = true
+            activeDismissActions[.cover] = transition.onDismiss
+            setPresentingModal(true)
         case .sheet(let route):
+            if sheetItem?.route == route { dropDismissAction(of: .sheet) }
             dismissPresentations()
             sheetItem = .init(route: route)
-            router.isPresentingModal = true
+            activeDismissActions[.sheet] = transition.onDismiss
+            setPresentingModal(true)
         case .alert(let alert):
             showAlert(alert)
         case .confirmationDialog(let dialog):
