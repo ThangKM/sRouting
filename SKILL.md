@@ -126,14 +126,14 @@ struct MainTabbarView: View {
                 HomeView()
                     .routeObserver(RouteObserver.self)
             }
-            .tag(AppCoordinator.SRTabItem.homeItem)
+            .tag(AppCoordinator.SRTabItem.home.rawValue)
             .tabItem { Label("Home", systemImage: "house") }
 
             NavigationStack(path: coordinator.settingsPath) {
                 SettingsView()
                     .routeObserver(RouteObserver.self)
             }
-            .tag(AppCoordinator.SRTabItem.settingsItem)
+            .tag(AppCoordinator.SRTabItem.settings.rawValue)
             .tabItem { Label("Settings", systemImage: "gear") }
         }
     }
@@ -150,6 +150,7 @@ struct MainTabbarView: View {
 - `router.trigger(to: .detail, with: .push)`: Push a new screen.
 - `router.trigger(to: .profile, with: .sheet)`: Present a sheet.
 - `router.trigger(to: .login, with: .present)`: Present a full-screen cover.
+- `router.trigger(to: .edit(id), with: .sheet, onDismiss: .init { await viewModel.reload() })`: Run an action in the presenting screen once the sheet or cover has finished closing. Runs exactly once, however it closes (swipe, `dismiss()`, `dismissAll()`, replaced by another presentation). Not used for `.push`.
 - `router.dismiss()`: Dismiss the current modal or pop the top view.
 - `router.pop()`: Pop one level in the current stack.
 - `router.popToRoot()`: Pop all the way to the root of the current stack.
@@ -158,7 +159,8 @@ struct MainTabbarView: View {
 - `router.show(alert: .error("Msg"))`: Show an alert (requires `AlertRoute` typealias in your Route enum).
 - `router.show(dialog: .confirm)`: Show a confirmation dialog.
 - `router.show(popover: .info)`: Show a popover.
-- `router.selectTabbar(at: .home)`: Programmatically switch tabs.
+- On iPad and iOS 26+, dialogs and popovers are anchored to a view: attach `.onDialogRouting(of: router, for: .confirm)` / `.onPopoverRouting(of: router, for: .info)` to the button they should point at.
+- `router.selectTabbar(at: AppCoordinator.SRTabItem.home)`: Programmatically switch tabs.
 - `router.switchTo(route: AppRoute.mainTabbar)`: Reset the root view (e.g., after login).
 - `router.dismissAll()`: Dismiss all modals and reset path.
 
@@ -189,10 +191,13 @@ Use `SRContext` to perform navigation from anywhere (e.g., in response to a push
 
 ```swift
 await context.routing(
-    .select(tabItem: .home),
+    .resetAll,
+    .selectTabView(AppCoordinator.SRTabItem.home),
     .push(route: HomeRoute.detail(.info))
 )
 ```
+
+After `.resetAll` / `.dismissAll`, the next step waits until every sheet and full-screen cover (coordinators included) has finished closing.
 
 ### Multiple Coordinators
 Present a new flow with its own coordinator (e.g., a multi-step onboarding).
@@ -214,5 +219,6 @@ SRRootView(...) { ... }
 |---------|-------|-----|
 | Navigation push does nothing | Missing `.routeObserver(RouteObserver.self)` on the `NavigationStack` content | Add `.routeObserver(RouteObserver.self)` to the root view inside each `NavigationStack` |
 | Deep linking fails silently | `SRRootView` is not the root of the view hierarchy | Ensure `SRRootView` wraps the entire app content in the `@main` struct |
-| Tab selection binding has no effect | Using wrong tag type | Use `AppCoordinator.SRTabItem` enum values as tags, not raw strings |
-| Sheet or alert does not appear | Route enum missing `AlertRoute` or `DialogRoute` typealias | Add the required typealias to the route enum (e.g., `typealias AlertRoute = MyAlertRoute`) |
+| Tab selection binding has no effect | Using wrong tag type | `tabSelection` is an `Int`: tag each tab with `AppCoordinator.SRTabItem.home.rawValue` |
+| Alert, dialog or popover does not appear | Route enum missing `AlertRoute`, `ConfirmationDialogRoute` or `PopoverRoute` typealias | Add the required typealias to the route enum (e.g., `typealias AlertRoute = MyAlertRoute`) |
+| Dialog or popover does not appear on iPad / iOS 26+ | Missing anchor modifier | Attach `.onDialogRouting(of:for:)` / `.onPopoverRouting(of:for:)` to the view it should point at |

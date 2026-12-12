@@ -37,6 +37,8 @@ enum HomeRoute {
 }
 ```
 
+Several cases can share one declaration, for example `case pastry, cake`, including `@sSubRoute` cases that each carry one sub-route.
+
 ### Manual SRRoute Implementation via `@sRoutePath`
 
 If you need to define paths for `SRRoute` manually, for example, to use with a specific actor (Swift Approachable concurrency), you can use the `@sRoutePath` macro.
@@ -172,7 +174,7 @@ struct HomeScreen: View {
 
 DeepLink:
 
-`SRContext` routes through the top-most coordinator, waiting between steps so each transition can finish.
+`SRContext` routes through the top-most coordinator. After `.resetAll` or `.dismissAll`, the next step waits until every sheet and full-screen cover, coordinators included, has finished closing, so it reaches the coordinator underneath. Other steps are spaced by `waitDuration` (400 ms by default).
 
 ```swift
 ...
@@ -280,6 +282,16 @@ Sheet:
 ```swift
 router.trigger(to: .cake, with: .sheet)
 ```
+Run an action once a sheet or full-screen cover has been dismissed, for example to refresh the presenting screen:
+```swift
+router.trigger(to: .editCake(id), with: .sheet, onDismiss: .init {
+    await viewModel.reload()
+})
+```
+`onDismiss` is the native `onDismiss` of sheets and full-screen covers. It runs exactly once, in the presenting screen, after the presented screen has finished closing, however it closes: swiped down, `dismiss()` from the presented screen, `dismissAll()`, a coordinator dismissal, or another presentation from the same router replacing it. It isn't used for `.push`.
+
+A router shows one presentation at a time: a new one closes the current one first.
+
 To show an alert we use the `show(alert:)` function.
 ```swift
  router.show(alert: YourAlertRoute.alert)
@@ -359,8 +371,8 @@ router.show(dialog: YourConfirmationDialogRoute.deleteBook)
 router.show(popover: YourPopoverRoute.info)
 ```
 
-On iPad and on iOS 26 or later, a confirmation dialog is anchored to a view. On iPad and macOS, so is a popover.
-Attach the anchor modifier to the view the dialog or popover should point at:
+On iPad and on iOS 26 or later, confirmation dialogs and popovers are anchored to a view; on iPhone a popover stays a popover instead of becoming a sheet. On macOS, popovers are anchored too.
+Attach the anchor modifier to the view the dialog or popover should point at. Elsewhere, `onRouting(of:)` presents them.
 
 ```swift
 Button("Delete") {

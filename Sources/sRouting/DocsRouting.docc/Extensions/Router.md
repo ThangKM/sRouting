@@ -8,7 +8,7 @@
 
 ### Presenting Screens
 
-- ``trigger(to:with:and:)``
+- ``trigger(to:with:and:onDismiss:)``
 - ``switchTo(route:)``
 - ``openCoordinator(route:with:)``
 - ``openWindow(windowTrans:)``

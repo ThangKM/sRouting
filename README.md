@@ -75,6 +75,8 @@ enum HomeRoute {
 }
 ```
 
+Several cases can share one declaration, for example `case pastry, cake`, including `@sSubRoute` cases that each carry one sub-route.
+
 ### Manual SRRoute Implementation via `@sRoutePath`
 
 If you need to define paths for `SRRoute` manually, for example, to use with a specific actor (Swift Approachable concurrency), you can use the `@sRoutePath` macro.
@@ -157,13 +159,13 @@ struct MainScreen: View {
                 HomeScreen()
                     .routeObserver(RouteObserver.self)
             }
-            .tag(AppCoordinator.SRTabItem.homeItem)
+            .tag(AppCoordinator.SRTabItem.home.rawValue)
             
             NavigationStack(path: coordinator.settingPath) {
                 SettingScreen()
                     .routeObserver(RouteObserver.self)
             }
-            .tag(AppCoordinator.SRTabItem.settingItem)
+            .tag(AppCoordinator.SRTabItem.setting.rawValue)
         }
     }
 }
@@ -207,17 +209,22 @@ struct HomeScreen: View {
 ```
 
 DeepLink:
+
+`SRContext` routes through the top-most coordinator. After `.resetAll` or `.dismissAll`, the next step waits until every sheet and full-screen cover, coordinators included, has finished closing, so it reaches the coordinator underneath. Other steps are spaced by `waitDuration` (400 ms by default).
+
 ```swift
 ...
 .onOpenURL { url in
     Task {
         ...
         await context.routing(.resetAll,
-                              .select(tabItem: .home),
+                              .selectTabView(AppCoordinator.SRTabItem.home),
                               .push(route: HomeRoute.cake))
     }
 }
 ```
+
+Available steps: `.resetAll`, `.dismissAll`, `.popToRoot`, `.selectTabView(_:)`, `.push(route:)`, `.sheet(_:)`, `.present(_:)` (iOS), `.window(_:)` and `.wait(_:)`.
 
 ### Using Multiple Coordinators
 
@@ -311,6 +318,16 @@ Sheet:
 ```swift
 router.trigger(to: .cake, with: .sheet)
 ```
+Run an action once a sheet or full-screen cover has been dismissed, for example to refresh the presenting screen:
+```swift
+router.trigger(to: .editCake(id), with: .sheet, onDismiss: .init {
+    await viewModel.reload()
+})
+```
+`onDismiss` is the native `onDismiss` of sheets and full-screen covers. It runs exactly once, in the presenting screen, after the presented screen has finished closing, however it closes: swiped down, `dismiss()` from the presented screen, `dismissAll()`, a coordinator dismissal, or another presentation from the same router replacing it. It isn't used for `.push`.
+
+A router shows one presentation at a time: a new one closes the current one first.
+
 To show an alert we use the `show(alert:)` function.
 ```swift
  router.show(alert: YourAlertRoute.alert)
@@ -341,6 +358,51 @@ router.pop()
 router.popToRoot()
 
 router.pop(to: HomeRoute.Paths.cake)
+```
+
+### Alerts, Confirmation Dialogs and Popovers
+
+Declare the route types and set them on your ``SRRoute`` with `typealias AlertRoute`, `ConfirmationDialogRoute` and `PopoverRoute`:
+
+```swift
+enum YourAlertRoute: SRAlertRoute {
+    case lostConnection
+
+    var titleKey: LocalizedStringKey { "Lost Connection" }
+    var message: some View { Text("Please check your connection") }
+    var actions: some View { Button("OK") { } }
+}
+
+enum YourConfirmationDialogRoute: SRConfirmationDialogRoute {
+    case deleteBook
+
+    var identifier: String { "deleteBook" }
+    var titleKey: LocalizedStringKey { "Delete this book?" }
+    var titleVisibility: Visibility { .visible }
+    var message: some View { Text("This can't be undone.") }
+    var actions: some View { Button("Delete", role: .destructive) { } }
+}
+```
+
+```swift
+router.show(alert: YourAlertRoute.lostConnection)
+router.show(dialog: YourConfirmationDialogRoute.deleteBook)
+router.show(popover: YourPopoverRoute.info)
+```
+
+On iPad and on iOS 26 or later, confirmation dialogs and popovers are anchored to a view; on iPhone a popover stays a popover instead of becoming a sheet. On macOS, popovers are anchored too.
+Attach the anchor modifier to the view the dialog or popover should point at. Elsewhere, `onRouting(of:)` presents them.
+
+```swift
+Button("Delete") {
+    router.show(dialog: .deleteBook)
+}
+.onDialogRouting(of: router, for: .deleteBook)
+
+Button("Info") {
+    router.show(popover: .info)
+}
+.onPopoverRouting(of: router, for: .info)
 ```
 
 ## 📃 License
