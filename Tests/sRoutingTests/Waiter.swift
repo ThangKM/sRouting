@@ -64,3 +64,14 @@ actor Waiter {
         task = nil
     }
 }
+
+/// Polls `condition` until it holds or `timeout` elapses.
+func waitUntil(timeout: Duration = .seconds(1),
+               _ condition: @Sendable () async -> Bool) async throws {
+    let clock = ContinuousClock()
+    let deadline = clock.now.advanced(by: timeout)
+    while !(await condition()) {
+        guard clock.now < deadline else { throw TimeoutError() }
+        try await Task.sleep(for: .milliseconds(5))
+    }
+}
