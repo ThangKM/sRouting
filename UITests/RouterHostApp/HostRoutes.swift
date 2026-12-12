@@ -2,7 +2,7 @@
 //  HostRoutes.swift
 //  RouterHostApp
 //
-//  Every route the host app uses. One case per line: @sRoute doesn't support `case a, b`.
+//  Every route the host app uses.
 //
 
 import SwiftUI
@@ -44,8 +44,7 @@ enum ProbePopover: SRPopoverRoute {
 
 @sRoute
 enum RootRoute {
-    case main
-    case login
+    case main, login
 
     @ViewBuilder @MainActor
     var screen: some View {

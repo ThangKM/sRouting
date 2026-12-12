@@ -77,16 +77,17 @@ extension RouteMacro {
         var caseNames: [String] = []
         for member in enumDecl.memberBlock.members {
             if let caseDecl = member.decl.as(EnumCaseDeclSyntax.self) {
-                var casename: String = ""
+                var prefix: String = ""
                 if let subRoute = caseDecl.attributes.first?.as(AttributeSyntax.self)?.attributeName.as(IdentifierTypeSyntax.self)?.name.text.trimmingCharacters(in: .whitespacesAndNewlines),
                    subRoute == subrouteMacro {
-                    casename = "\(subrouteMacro)_"
+                    prefix = "\(subrouteMacro)_"
                 }
-                
-                guard let element = caseDecl.elements.first else { continue }
-                let name = element.name.text.trimmingCharacters(in: .whitespacesAndNewlines)
-                casename += name
-                caseNames.append(casename)
+
+                // One declaration can list several cases: `case a, b, c`.
+                for element in caseDecl.elements {
+                    let name = element.name.text.trimmingCharacters(in: .whitespacesAndNewlines)
+                    caseNames.append(prefix + name)
+                }
             }
         }
         
@@ -125,12 +126,15 @@ package struct SubRouteMacro: PeerMacro {
         guard let enumcaseDecl = declaration.as(EnumCaseDeclSyntax.self) else {
             throw SRMacroError.onlyCaseinAnEnum
         }
-        guard let element = enumcaseDecl.elements.first else { throw SRMacroError.onlyCaseinAnEnum }
-        guard let params = element.parameterClause?.parameters, !params.isEmpty else {
-            throw SRMacroError.subRouteNotFound
-        }
-        guard params.count == 1 else {
-            throw SRMacroError.declareSubRouteMustBeOnlyOne
+        guard !enumcaseDecl.elements.isEmpty else { throw SRMacroError.onlyCaseinAnEnum }
+        // `@sSubRoute case a(ARoute), b(BRoute)`: every case must carry exactly one sub-route.
+        for element in enumcaseDecl.elements {
+            guard let params = element.parameterClause?.parameters, !params.isEmpty else {
+                throw SRMacroError.subRouteNotFound
+            }
+            guard params.count == 1 else {
+                throw SRMacroError.declareSubRouteMustBeOnlyOne
+            }
         }
     }
 }
