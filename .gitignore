@@ -14,3 +14,5 @@ DerivedData/
 # Shared scheme CI uses to run the library tests on iOS without building the macros for iOS
 !.swiftpm/xcode/xcshareddata/xcschemes/sRouting-iOSTests.xcscheme
 .docc-build
+# UI test result bundles written by the UI Testing workflow
+UITests/*.xcresult

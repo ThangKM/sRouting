@@ -16,7 +16,7 @@ struct CoordinatorRouteTests {
     
     let context = SRContext()
     let coordinator = Coordinator()
-    let router = SRRouter(TestRoute.self)
+    let router = TestRouter()
     
     @Test
     func testOpenCoordinator() async throws {

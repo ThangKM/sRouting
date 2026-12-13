@@ -7,12 +7,13 @@
 
 import SwiftUI
 
-struct RouterModifier<Route>: ViewModifier where Route: SRRoute {
+struct RouterModifier<Route, Alert, Dialog, Popover>: ViewModifier
+where Route: SRRoute, Alert: SRAlertRoute, Dialog: SRConfirmationDialogRoute, Popover: SRPopoverRoute {
     
     typealias VoidAction = () -> Void
 
     /// A  screen's ``Router``
-    private let router: SRRouter<Route>
+    private let router: SRRouter<Route, Alert, Dialog, Popover>
 
     @Environment(SRCoordinatorEmitter.self)
     private var coordinatorEmitter: SRCoordinatorEmitter?
@@ -30,111 +31,107 @@ struct RouterModifier<Route>: ViewModifier where Route: SRRoute {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dismiss) private var dismissAction
 
-    /// Active state of a full screen presentation
-    @State private(set) var isActivePresent: Bool = false
-    /// Active state of a sheet presentation
-    @State private(set) var isActiveSheet: Bool = false
-    /// Active state of a alert
-    @State private(set) var isActiveAlert: Bool = false
-    /// Active state of action sheet
-    @State private(set) var isActiveDialog: Bool = false
-    /// Active state of popover
-    @State private(set) var isActivePopover: Bool = false
-    
-    /// The destination screen from transition
-    @MainActor
-    private var destinationView: some View {
-        router.transition.route?.screen
+    /// Route shown by the full screen cover. SwiftUI keeps its content while it animates away.
+    @State private var coverItem: RouteItem?
+    /// Route shown by the sheet. SwiftUI keeps its content while it animates away.
+    @State private var sheetItem: RouteItem?
+    /// Popover shown by the router.
+    @State private var popoverItem: PopoverItem?
+    /// Alert shown by the router. Alerts use two slots that take turns: an alert replacing an open one goes in
+    /// the other slot, so the open alert's dismissal (which SwiftUI reports late) can't close the new one.
+    @State private var alert: Alert?
+    @State private var alternateAlert: Alert?
+    /// Confirmation dialog shown by the router, in two slots like ``alert``.
+    @State private var dialog: Dialog?
+    @State private var alternateDialog: Dialog?
+    /// `onDismiss` of the cover or sheet on screen.
+    @State private var activeDismissActions: [DismissSlot: AsyncActionVoid] = [:]
+    /// `onDismiss` of sheets and covers that have ended. Run only from the native `onDismiss` of
+    /// `sheet` / `fullScreenCover`, once the screen has finished closing. Never tied to view lifecycle.
+    @State private var endedDismissActions: [AsyncActionVoid] = []
+
+    var isActivePresent: Bool { coverItem != nil }
+    var isActiveSheet: Bool { sheetItem != nil }
+    var isActivePopover: Bool { popoverItem != nil }
+    var isActiveAlert: Bool { alert != nil || alternateAlert != nil }
+    var isActiveDialog: Bool { dialog != nil || alternateDialog != nil }
+
+    /// The route shown by the full screen cover or sheet.
+    var presentedRoute: Route? {
+        (sheetItem ?? coverItem)?.route
     }
 
-    @MainActor
-    private var alertTitle: LocalizedStringKey {
-        router.transition.alert?.titleKey ?? ""
-    }
-    
-    @MainActor
-    private var alertActions: some View {
-        router.transition.alert?.actions
-    }
-    
-    @MainActor
-    private var alertMessage: some View {
-        router.transition.alert?.message
-    }
-    
-    @MainActor
-    private var dialogTitleKey: LocalizedStringKey {
-        router.transition.confirmationDialog?.titleKey ?? ""
-    }
-    
-    @MainActor
-    private var dialogTitleVisibility: Visibility {
-        router.transition.confirmationDialog?.titleVisibility ?? .hidden
-    }
-    
-    @MainActor
-    private var dialogActions: some View {
-        router.transition.confirmationDialog?.actions
-    }
-    
-    @MainActor
-    private var dialogMessage: some View {
-        router.transition.confirmationDialog?.message
+    /// A `Bool` binding for one alert or dialog slot: each slot needs its own, so the closing alert's late
+    /// "dismissed" write only clears its own slot (see ``alert``).
+    private func isPresented<Item>(_ item: Binding<Item?>) -> Binding<Bool> {
+        Binding(get: { item.wrappedValue != nil }, set: { if !$0 { item.wrappedValue = nil } })
     }
 
-    @MainActor
-    private var popoverAnchor: PopoverAttachmentAnchor {
-        router.transition.popover?.attachmentAnchor ?? .rect(.bounds)
+    /// Whether any presentation is on screen.
+    private var isPresenting: Bool {
+        isActivePresent || isActiveSheet || isActivePopover || isActiveAlert || isActiveDialog
     }
-    
-    @MainActor
-    private var popoverEdge: Edge? {
-        router.transition.popover?.arrowEdge
-    }
-    
-    @MainActor
-    private var popoverContent: some View {
-        router.transition.popover?.content
-    }
-    
+
     ///Action test holder
     private let tests: UnitTestActions<Self>?
     
-    init(router: SRRouter<Route>, tests: UnitTestActions<Self>? = .none) {
+    init(router: SRRouter<Route, Alert, Dialog, Popover>, tests: UnitTestActions<Self>? = .none) {
         self.router = router
         self.tests = tests
     }
     
     func body(content: Content) -> some View {
+        observeChanges(presentations(content))
+    }
+
+    /// Sheet, cover, alert, dialog and popover driven by the router.
+    private func presentations(_ content: Content) -> some View {
         content
-            .fullScreenCoverIfAvailable(isPresented: $isActivePresent) {
-                destinationView
+            .fullScreenCoverIfAvailable(item: $coverItem, onDismiss: modalDidDismiss) { item in
+                item.route.screen
                     .environment(context)
             }
-            .sheet(isPresented: $isActiveSheet,
-                   content: {
-                destinationView
-                    .environment(context)
-            })
-            .alert(alertTitle, isPresented: $isActiveAlert, actions: {
-                alertActions
-            }, message: {
-                alertMessage
-            })
-            .confirmationDialog(dialogTitleKey,
-                                isPresented: $isActiveDialog,
-                                titleVisibility: dialogTitleVisibility,
-                                actions: {
-                dialogActions
-            }, message: {
-                dialogMessage
-            })
-            .popoverIfAvailable(isPresented: $isActivePopover,
-                                attachmentAnchor: popoverAnchor,
-                                arrowEdge: popoverEdge) {
-                popoverContent
+            .sheet(item: $sheetItem, onDismiss: modalDidDismiss) { item in
+                item.route.screen
                     .environment(context)
             }
+            .alert(alert?.titleKey ?? "", isPresented: isPresented($alert), presenting: alert) { (alert: Alert) in
+                alert.actions
+            } message: { (alert: Alert) in
+                alert.message
+            }
+            .alert(alternateAlert?.titleKey ?? "", isPresented: isPresented($alternateAlert), presenting: alternateAlert) { (alert: Alert) in
+                alert.actions
+            } message: { (alert: Alert) in
+                alert.message
+            }
+            .confirmationDialog(dialog?.titleKey ?? "",
+                                isPresented: isPresented($dialog),
+                                titleVisibility: dialog?.titleVisibility ?? .hidden,
+                                presenting: dialog) { (dialog: Dialog) in
+                dialog.actions
+            } message: { (dialog: Dialog) in
+                dialog.message
+            }
+            .confirmationDialog(alternateDialog?.titleKey ?? "",
+                                isPresented: isPresented($alternateDialog),
+                                titleVisibility: alternateDialog?.titleVisibility ?? .hidden,
+                                presenting: alternateDialog) { (dialog: Dialog) in
+                dialog.actions
+            } message: { (dialog: Dialog) in
+                dialog.message
+            }
+            .popoverIfAvailable(item: $popoverItem,
+                                attachmentAnchor: popoverItem?.popover.attachmentAnchor ?? .rect(.bounds),
+                                arrowEdge: popoverItem?.popover.arrowEdge) { item in
+                item.popover.content
+                    .environment(context)
+            }
+    }
+
+    /// Router transitions, dismiss signals and presentation state.
+    private func observeChanges(_ content: some View) -> some View {
+        content
             .onChange(of: context?.dismissAllSignal, { oldValue, newValue in
                 resetActiveState()
             })
@@ -151,23 +148,7 @@ struct RouterModifier<Route>: ViewModifier where Route: SRRoute {
                     updateActiveState(from: newValue)
                 }
             })
-            .onChange(of: isActiveAlert, { oldValue, newValue in
-                guard oldValue && !newValue else { return }
-                resetRouterTransiton()
-            })
-            .onChange(of: isActiveSheet, { oldValue, newValue in
-                guard oldValue && !newValue else { return }
-                resetRouterTransiton()
-            })
-            .onChange(of: isActiveDialog, { oldValue, newValue in
-                guard oldValue && !newValue else { return }
-                resetRouterTransiton()
-            })
-            .onChange(of: isActivePresent, { oldValue, newValue in
-                guard oldValue && !newValue else { return }
-                resetRouterTransiton()
-            })
-            .onChange(of: isActivePopover, { oldValue, newValue in
+            .onChange(of: isPresenting, { oldValue, newValue in
                 guard oldValue && !newValue else { return }
                 resetRouterTransiton()
             })
@@ -178,7 +159,29 @@ struct RouterModifier<Route>: ViewModifier where Route: SRRoute {
 }
 
 extension RouterModifier {
-    
+
+    /// A route shown by a sheet or full screen cover. Identified by the route,
+    /// so presenting a different route replaces the one on screen.
+    struct RouteItem: Identifiable {
+        let route: Route
+        var id: Route { route }
+    }
+
+    /// A popover shown by the router, identified by its `identifier`.
+    struct PopoverItem: Identifiable {
+        let popover: Popover
+        var id: String { popover.identifier }
+    }
+
+    /// Presentations with a native `onDismiss`.
+    enum DismissSlot: Hashable {
+        case cover
+        case sheet
+    }
+}
+
+extension RouterModifier {
+
     @MainActor
     private func resetRouterTransiton() {
         guard scenePhase != .background || tests != nil else { return }
@@ -196,11 +199,62 @@ extension RouterModifier {
     @MainActor
     func resetActiveState() {
         guard scenePhase != .background || tests != nil else { return }
-        isActivePresent = false
-        isActiveAlert = false
-        isActiveSheet = false
-        isActiveDialog = false
-        isActivePopover = false
+        dismissPresentations()
+    }
+
+    /// A sheet or cover finished closing. A replacement may already be on screen.
+    private func modalDidDismiss() {
+        // Closed by the user or the presented screen: SwiftUI wrote nil to the binding.
+        if !isActiveSheet { endDismissAction(of: .sheet) }
+        if !isActivePresent { endDismissAction(of: .cover) }
+        setPresentingModal(isActiveSheet || isActivePresent)
+        runEndedDismissActions()
+    }
+
+    /// Keeps the router's flag and the context's count of presented sheets and covers in step.
+    /// A sheet replaced by another counts as one presentation until the last one has closed.
+    private func setPresentingModal(_ presenting: Bool) {
+        guard router.isPresentingModal != presenting else { return }
+        router.isPresentingModal = presenting
+        if presenting {
+            context?.modalDidPresent()
+        } else {
+            context?.modalDidDismiss()
+        }
+    }
+
+    /// Closes every presentation, so only one is ever on screen.
+    private func dismissPresentations() {
+        coverItem = nil
+        sheetItem = nil
+        popoverItem = nil
+        alert = nil
+        alternateAlert = nil
+        dialog = nil
+        alternateDialog = nil
+        endDismissAction(of: .cover)
+        endDismissAction(of: .sheet)
+    }
+
+    /// The presentation in `slot` ended: queue its `onDismiss`. Each callback is queued at most once.
+    private func endDismissAction(of slot: DismissSlot) {
+        guard let action = activeDismissActions.removeValue(forKey: slot) else { return }
+        endedDismissActions.append(action)
+    }
+
+    /// The same route is triggered again while on screen: SwiftUI keeps that one screen, so its single
+    /// dismissal must run a single action. Drop the old one; the new trigger's action replaces it.
+    private func dropDismissAction(of slot: DismissSlot) {
+        activeDismissActions[slot] = nil
+    }
+
+    private func runEndedDismissActions() {
+        guard !endedDismissActions.isEmpty else { return }
+        let actions = endedDismissActions
+        endedDismissActions.removeAll()
+        for action in actions {
+            action.execute()
+        }
     }
     
     /// Observe the transition change from router
@@ -210,31 +264,44 @@ extension RouterModifier {
         switch transition.action {
         case .push(let route):
             navigationPath?.push(to: route)
-        case .present:
-            isActivePresent = true
-        case .sheet:
-            isActiveSheet = true
-        case .alert:
-            isActiveAlert = true
-        case .confirmationDialog:
+        case .present(let route):
+            if coverItem?.route == route { dropDismissAction(of: .cover) }
+            dismissPresentations()
+            coverItem = .init(route: route)
+            activeDismissActions[.cover] = transition.onDismiss
+            setPresentingModal(true)
+        case .sheet(let route):
+            if sheetItem?.route == route { dropDismissAction(of: .sheet) }
+            dismissPresentations()
+            sheetItem = .init(route: route)
+            activeDismissActions[.sheet] = transition.onDismiss
+            setPresentingModal(true)
+        case .alert(let alert):
+            // The router only accepts its own `Alert`, `Dialog` and `Popover` types, so these casts succeed.
+            guard let alert = alert as? Alert else { break }
+            showAlert(alert)
+        case .confirmationDialog(let dialog):
+            guard let dialog = dialog as? Dialog else { break }
             #if os(iOS)
-            if #available(iOS 26.0, *) {
+            if usesAnchoredDialog {
+                // The anchored dialog shows it: close what this router shows first.
+                dismissPresentations()
                 break
             }
-            if UIDevice.current.userInterfaceIdiom == .pad {
-                break
-            }
-            isActiveDialog = true
+            showDialog(dialog)
             #else
-            isActiveDialog = true
+            showDialog(dialog)
             #endif
-        case .popover:
+        case .popover(let popover):
+            guard let popover = popover as? Popover else { break }
             #if os(iOS)
-            if UIDevice.current.userInterfaceIdiom == .pad {
+            if usesAnchoredPopover {
+                // The anchored popover shows it: close what this router shows first.
+                dismissPresentations()
                 break
-            } else {
-                isActivePopover = true
             }
+            dismissPresentations()
+            popoverItem = .init(popover: popover)
             #else
             break
             #endif
@@ -264,6 +331,29 @@ extension RouterModifier {
         tests?.didChangeTransition?(self)
     }
     
+    /// An alert on screen can't change its content, so a new alert goes in the slot that isn't in use:
+    /// SwiftUI closes the open one and then shows the new one, as it does when an alert replaces a sheet.
+    private func showAlert(_ alert: Alert) {
+        let useAlternate = self.alert != nil
+        dismissPresentations()
+        if useAlternate {
+            alternateAlert = alert
+        } else {
+            self.alert = alert
+        }
+    }
+
+    /// Same as ``showAlert(_:)``, for confirmation dialogs.
+    private func showDialog(_ dialog: Dialog) {
+        let useAlternate = self.dialog != nil
+        dismissPresentations()
+        if useAlternate {
+            alternateDialog = dialog
+        } else {
+            self.dialog = dialog
+        }
+    }
+
     @MainActor
     private func openWindow(transition: SRWindowTransition) {
         guard tests == nil else {
@@ -289,7 +379,7 @@ extension View {
     /// Observe router transitions
     /// - Parameter router: ``SRRouter``
     /// - Returns: some `View`
-    public func onRouting<Route: SRRoute>(of router: SRRouter<Route>) -> some View {
+    public func onRouting<Route, Alert, Dialog, Popover>(of router: SRRouter<Route, Alert, Dialog, Popover>) -> some View {
         self.modifier(RouterModifier(router: router))
     }
     
@@ -298,8 +388,8 @@ extension View {
     ///   - router: ``SRRouter``
     ///   - tests: Unit test action
     /// - Returns: some `View`
-    func onRouting<Route: SRRoute>(of router: SRRouter<Route>,
-                                   tests: UnitTestActions<RouterModifier<Route>>?) -> some View {
+    func onRouting<Route, Alert, Dialog, Popover>(of router: SRRouter<Route, Alert, Dialog, Popover>,
+                                                  tests: UnitTestActions<RouterModifier<Route, Alert, Dialog, Popover>>?) -> some View {
         self.modifier(RouterModifier(router: router, tests: tests))
     }
 }
@@ -309,27 +399,28 @@ extension View {
 
     /// `fullScreenCover` on platforms that support it; no-op on macOS.
     @ViewBuilder
-    fileprivate func fullScreenCoverIfAvailable<Destination: View>(
-        isPresented: Binding<Bool>,
-        @ViewBuilder content: @escaping () -> Destination) -> some View {
+    fileprivate func fullScreenCoverIfAvailable<Item: Identifiable, Destination: View>(
+        item: Binding<Item?>,
+        onDismiss: (() -> Void)? = nil,
+        @ViewBuilder content: @escaping (Item) -> Destination) -> some View {
         #if os(macOS)
         self
         #else
-        self.fullScreenCover(isPresented: isPresented, content: content)
+        self.fullScreenCover(item: item, onDismiss: onDismiss, content: content)
         #endif
     }
 
     /// `popover` on platforms where the router presents it; no-op on macOS.
     @ViewBuilder
-    fileprivate func popoverIfAvailable<Destination: View>(
-        isPresented: Binding<Bool>,
+    fileprivate func popoverIfAvailable<Item: Identifiable, Destination: View>(
+        item: Binding<Item?>,
         attachmentAnchor: PopoverAttachmentAnchor,
         arrowEdge: Edge?,
-        @ViewBuilder content: @escaping () -> Destination) -> some View {
+        @ViewBuilder content: @escaping (Item) -> Destination) -> some View {
         #if os(macOS)
         self
         #else
-        self.popover(isPresented: isPresented,
+        self.popover(item: item,
                      attachmentAnchor: attachmentAnchor,
                      arrowEdge: arrowEdge,
                      content: content)

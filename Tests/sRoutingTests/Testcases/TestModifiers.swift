@@ -15,7 +15,7 @@ import SwiftUI
 @MainActor
 struct TestModifiers {
     
-    let router = SRRouter(TestRoute.self)
+    let router = TestRouter()
     let coordinator = Coordinator()
     let context = SRContext()
     

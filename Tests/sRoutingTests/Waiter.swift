@@ -30,7 +30,9 @@ actor Waiter {
     
     var task: Task<Void,Error>?
     
-    func waiting(timeout: Duration = .milliseconds(500)) async throws {
+    /// The timeout runs off the main actor, so it must outlast a stalled main actor (a cold CI simulator
+    /// can block it for ~30 s). A passing test still returns as soon as `fulfill()` is called.
+    func waiting(timeout: Duration = .seconds(60)) async throws {
         
         guard !isFinished else { return }
         
@@ -62,5 +64,16 @@ actor Waiter {
         isFinished = true
         continuation = nil
         task = nil
+    }
+}
+
+/// Polls `condition` until it holds or `timeout` elapses.
+func waitUntil(timeout: Duration = .seconds(1),
+               _ condition: @Sendable () async -> Bool) async throws {
+    let clock = ContinuousClock()
+    let deadline = clock.now.advanced(by: timeout)
+    while !(await condition()) {
+        guard clock.now < deadline else { throw TimeoutError() }
+        try await Task.sleep(for: .milliseconds(5))
     }
 }

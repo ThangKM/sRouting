@@ -81,10 +81,6 @@ enum  DetailRoute {
 
 @sRoute
 enum HomeRoute {
-
-    typealias AlertRoute = AppAlerts
-    typealias ConfirmationDialogRoute = AppConfirmationDialog
-    typealias PopoverRoute = AppPopover
     
     case home
     case detail(String)
@@ -104,7 +100,10 @@ enum SettingRoute {
     var screen: some View { Text("Setting") }
 }
 
-let router = SRRouter(HomeRoute.self)
+let router = SRRouter(HomeRoute.self,
+                      alert: AppAlerts.self,
+                      dialog: AppConfirmationDialog.self,
+                      popover: AppPopover.self)
 router.trigger(to: .home, with: .sheet) {
     var trans = Transaction()
     trans.disablesAnimations = true

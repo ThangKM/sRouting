@@ -7,15 +7,33 @@
 
 import SwiftUI
 
+/// Drives navigation for `Route` and shows the router's own alert, confirmation dialog and popover types.
+///
+/// Pass only the presentation types a screen uses; the others default to empty types.
+///
+/// ### Example
+/// ```swift
+/// SRRouter(HomeRoute.self)
+/// SRRouter(LoginRoute.self, alert: LoginAlert.self)
+/// SRRouter(AppRoute.self, alert: AppAlert.self, dialog: AppDialog.self, popover: AppPopover.self)
+/// ```
 @Observable @MainActor
-public final class SRRouter<Route> where Route: SRRoute {
+public final class SRRouter<Route, Alert, Dialog, Popover>
+where Route: SRRoute, Alert: SRAlertRoute, Dialog: SRConfirmationDialogRoute, Popover: SRPopoverRoute {
     
     public typealias AcceptionCallback = @Sendable (_ accepted: Bool) -> Void
     public typealias ErrorHandler = @Sendable (_ error: Error?) -> Void
     
     private(set) var transition: SRTransition<Route> = .none
+
+    /// True from when this router's sheet or full screen cover is presented until it has finished closing.
+    /// Anchored dialogs and popovers wait for it, since UIKit can't present them while it is still on screen.
+    internal var isPresentingModal: Bool = false
     
-    public init(_ route: Route.Type) { }
+    public init(_ route: Route.Type,
+                alert: Alert.Type = AlertEmptyRoute.self,
+                dialog: Dialog.Type = ConfirmationDialogEmptyRoute.self,
+                popover: Popover.Type = PopoverEmptyRoute.self) { }
     
     
     /// Open a new coordinator
@@ -34,13 +52,13 @@ public final class SRRouter<Route> where Route: SRRoute {
     
     /// Show confirmation dialog
     /// - Parameter dialog: ``SRConfirmationDialogRoute``
-    public func show(dialog: Route.ConfirmationDialogRoute) {
+    public func show(dialog: Dialog) {
         transition = .init(with: dialog)
     }
     
     /// Show popover
     /// - Parameter popover: ``SRPopoverRoute``
-    public func show(popover: Route.PopoverRoute) {
+    public func show(popover: Popover) {
         transition = .init(with: popover)
     }
     
@@ -58,19 +76,32 @@ public final class SRRouter<Route> where Route: SRRoute {
     }
     
     /// Trigger to new screen
+    ///
+    /// `onDismiss` is the native `onDismiss` of `.sheet` and `.present` (full screen cover): it runs exactly
+    /// once, after the presented screen has finished closing, however it closes: swiped down, ``dismiss()``
+    /// from the presented screen, ``dismissAll()``, a coordinator dismissal, or another presentation from this
+    /// router replacing it. It isn't used for `.push`.
     /// - Parameters:
     ///   - route: Type of ``SRRoute``
     ///   - action: ``SRTriggerType``
     ///   - transaction: `Transaction`
+    ///   - onDismiss: Runs once the presented screen has been dismissed.
     ///
     /// ### Example
     /// ```swift
     /// router.trigger(to: .detailScreen, with: .push)
+    ///
+    /// router.trigger(to: .editItem(id), with: .sheet, onDismiss: .init {
+    ///     await viewModel.reload()
+    /// })
     /// ```
-    public func trigger(to route: Route, with action: SRTriggerType, and transaction: WithTransaction? = .none) {
-        transition = .init(with: route, and: action, transaction: transaction)
+    public func trigger(to route: Route,
+                        with action: SRTriggerType,
+                        and transaction: WithTransaction? = .none,
+                        onDismiss: AsyncActionVoid? = .none) {
+        transition = .init(with: route, and: action, transaction: transaction, onDismiss: onDismiss)
     }
-    
+
     /// Show an alert
     /// - Parameters:
     ///   - alert: ``SRAlertRoute``
@@ -80,10 +111,10 @@ public final class SRRouter<Route> where Route: SRRoute {
     /// ```swift
     /// router.show(alert:  AppAlertErrors.lossConnection)
     /// ```
-    public func show(alert: Route.AlertRoute, withTransaction transaction: WithTransaction? = .none) {
+    public func show(alert: Alert, withTransaction transaction: WithTransaction? = .none) {
         transition = .init(with: alert, and: transaction)
     }
-    
+
     /// Dismiss or pop current screen
     ///
     /// ### Example

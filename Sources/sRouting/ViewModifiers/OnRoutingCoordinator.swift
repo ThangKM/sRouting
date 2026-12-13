@@ -9,7 +9,7 @@ import SwiftUI
 
 struct OnRoutingCoordinator<Route>: ViewModifier where Route: SRRoute {
     
-    @State private var  router: SRRouter<Route>
+    @State private var  router: SRRouter<Route, AlertEmptyRoute, ConfirmationDialogEmptyRoute, PopoverEmptyRoute>
     private let context: SRContext
     
     init(_ routeType: Route.Type, context: SRContext) {

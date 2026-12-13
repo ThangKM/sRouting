@@ -60,6 +60,109 @@ final class RouteMacroTest: XCTestCase {
         """, macros:testMacros)
     }
     
+    func testRouteMacroMultipleCasesPerLineImp() async throws {
+        assertMacroExpansion("""
+        @sRoute
+        enum HomeRoute { 
+            case message, home
+            case accountManagement(String), eventSetting
+        }
+        """, expandedSource: """
+        enum HomeRoute { 
+            case message, home
+            case accountManagement(String), eventSetting
+        }
+
+        extension HomeRoute: sRouting.SRRoute {
+
+            enum Paths: String, StringRawRepresentable {
+                case message = "hr_message"
+                case home = "hr_home"
+                case accountManagement = "hr_accountmanagement"
+                case eventSetting = "hr_eventsetting"
+            }
+
+            nonisolated var path: String {
+                switch self {
+                case .message:
+                    return Paths.message.rawValue
+                case .home:
+                    return Paths.home.rawValue
+                case .accountManagement:
+                    return Paths.accountManagement.rawValue
+                case .eventSetting:
+                    return Paths.eventSetting.rawValue
+                }
+            }
+        }
+        """, macros:testMacros)
+    }
+
+    func testRouteMacroSubRoutesOnOneLineImp() async throws {
+        assertMacroExpansion("""
+        @sRoute
+        enum HomeRoute { 
+            case message
+            @sSubRoute
+            case eventSetting(EventRoute), profile(ProfileRoute)
+        }
+        """, expandedSource: """
+        enum HomeRoute { 
+            case message
+            case eventSetting(EventRoute), profile(ProfileRoute)
+        }
+
+        extension HomeRoute: sRouting.SRRoute {
+
+            enum Paths: String, StringRawRepresentable {
+                case message = "hr_message"
+            }
+
+            nonisolated var path: String {
+                switch self {
+                case .message:
+                    return Paths.message.rawValue
+                case .eventSetting(let route):
+                    return route.path
+                case .profile(let route):
+                    return route.path
+                }
+            }
+        }
+        """, macros:testMacros)
+    }
+
+    func testSubRouteOnOneLineWithoutRouteImp() async throws {
+
+        let dianosSpec = DiagnosticSpec(message: SRMacroError.subRouteNotFound.description, line: 3, column: 5,severity: .error)
+
+        assertMacroExpansion("""
+        @sRoute
+        enum HomeRoute {
+            @sSubRoute
+            case eventSetting(EventRoute), home
+        }
+        """, expandedSource:"""
+        enum HomeRoute {
+            case eventSetting(EventRoute), home
+        }
+
+        extension HomeRoute: sRouting.SRRoute {
+        
+            nonisolated var path: String {
+                switch self {
+                case .eventSetting(let route):
+                    return route.path
+                case .home(let route):
+                    return route.path
+                }
+            }
+        }
+        """,
+        diagnostics: [dianosSpec],
+        macros: testMacros)
+    }
+
     func testRouteMacroHasSubRouteImp() async throws {
         assertMacroExpansion("""
         @sRoute

@@ -19,11 +19,13 @@ public struct TimeIdentifier: Sendable, Hashable, CustomStringConvertible, Ident
         .init()
     }
     
-    private static var formatter: DateFormatter {
-        let formater = DateFormatter()
-        formater.dateFormat = "yyyy-MM-dd, HH:mm:ss.S"
-        return formater
-    }
+    private static let formatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.dateFormat = "yyyy-MM-dd, HH:mm:ss.S"
+        return formatter
+    }()
     
     public init() {
         self.id = Self.formatter.string(from: .now)

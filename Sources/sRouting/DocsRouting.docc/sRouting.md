@@ -11,12 +11,18 @@ A coordinator declared with ``sRouteCoordinator(tabs:stacks:)`` owns the navigat
 
 ![A sRouting banner.](srouting_banner.png)
 
+### Requirements
+
+- iOS 17, macOS 14 or visionOS 1 or above
+- Xcode 27 or above (sRouting 1.x supports Xcode 26)
+
 ## Topics
 
 ### Essentials
 
 - <doc:MeetsRouting>
 - <doc:GettingStarted>
+- <doc:OrganizingRoutes>
 
 ### Routes
 
