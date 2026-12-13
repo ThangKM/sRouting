@@ -9,12 +9,12 @@ on:
 
 jobs:
   Run_UI_Tests:
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 90
     steps:
     - uses: actions/checkout@v4
     - name: Select Xcode version
-      run: sudo xcode-select -s '/Applications/Xcode_26.2.app/Contents/Developer'
+      run: sudo xcode-select -s '/Applications/Xcode_27.2.app/Contents/Developer'
     - name: Show current version of Xcode
       run: xcodebuild -version
     - name: Run UI tests
@@ -24,7 +24,7 @@ jobs:
         xcodebuild test
         -project sRoutingUITests.xcodeproj
         -scheme RouterHostApp
-        -destination 'platform=iOS Simulator,name=iPhone 17'
+        -destination 'platform=iOS Simulator,name=iPhone 17,OS=latest'
         -IDEPackageEnablePrebuilts=NO
         -resultBundlePath UITestResults.xcresult
     - name: Upload test results

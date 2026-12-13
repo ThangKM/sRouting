@@ -16,8 +16,8 @@ sRouting provides a native navigation mechanism that simplifies handling navigat
 
 ## Requirements
 
-- iOS 17 or above
-- Xcode 26 or above
+- iOS 17, macOS 14 or visionOS 1 or above
+- Xcode 27 or above (sRouting 1.x supports Xcode 26)
 
 ## 📚 Documentation
 Explore DocC to find rich tutorials and get started with sRouting.

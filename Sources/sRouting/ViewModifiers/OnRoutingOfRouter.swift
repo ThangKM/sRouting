@@ -61,8 +61,8 @@ where Route: SRRoute, Alert: SRAlertRoute, Dialog: SRConfirmationDialogRoute, Po
         (sheetItem ?? coverItem)?.route
     }
 
-    /// `alert(_:item:)` and `confirmationDialog(_:item:)` need the iOS 27 SDK. Use
-    /// `isPresented:presenting:`, as those overloads do, so Xcode 26 builds the package too.
+    /// A `Bool` binding for one alert or dialog slot: each slot needs its own, so the closing alert's late
+    /// "dismissed" write only clears its own slot (see ``alert``).
     private func isPresented<Item>(_ item: Binding<Item?>) -> Binding<Bool> {
         Binding(get: { item.wrappedValue != nil }, set: { if !$0 { item.wrappedValue = nil } })
     }
