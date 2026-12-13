@@ -14,10 +14,12 @@ final class CombinationUITests: RouterUITestCase {
     func testSameRouterAlertReplacedByAlert() {
         launch()
         tap("A alert, then A alertB")
-        XCTAssertTrue(alert.waitForExistence(timeout: 3))
-        XCTAssertTrue(alert.staticTexts["Alert A"].exists)
+        // The second trigger fires 1.5 s after the tap, before XCUITest finishes waiting for the app to idle,
+        // so the first presentation may already be replaced when the test first looks: check the end state.
         XCTAssertTrue(alert.staticTexts["Alert B"].waitForExistence(timeout: 8), "alert B replaces alert A")
         XCTAssertFalse(alert.staticTexts["Alert A"].exists)
+        sleep(2)
+        XCTAssertTrue(alert.staticTexts["Alert B"].exists, "alert B stays until it's closed")
         closeEverything()
         assertBothRoutersWork()
     }
@@ -25,7 +27,8 @@ final class CombinationUITests: RouterUITestCase {
     func testSameRouterAlertReplacedBySheet() {
         launch()
         tap("A alert, then A sheetB")
-        XCTAssertTrue(alert.waitForExistence(timeout: 3))
+        // The second trigger fires 1.5 s after the tap, before XCUITest finishes waiting for the app to idle,
+        // so the first presentation may already be replaced when the test first looks: check the end state.
         XCTAssertTrue(screen("sheetB").waitForExistence(timeout: 8), "sheet replaces alert")
         XCTAssertFalse(alert.exists)
         closeEverything()
@@ -35,7 +38,8 @@ final class CombinationUITests: RouterUITestCase {
     func testSameRouterCoverReplacedBySheet() {
         launch()
         tap("A cover, then A sheetB")
-        XCTAssertTrue(screen("coverA").waitForExistence(timeout: 3))
+        // The second trigger fires 1.5 s after the tap, before XCUITest finishes waiting for the app to idle,
+        // so the first presentation may already be replaced when the test first looks: check the end state.
         XCTAssertTrue(screen("sheetB").waitForExistence(timeout: 8), "sheet replaces cover")
         XCTAssertFalse(screen("coverA").exists)
         closeEverything()
@@ -49,7 +53,7 @@ final class CombinationUITests: RouterUITestCase {
         tap("A alert, then B alert")
         XCTAssertTrue(alert.waitForExistence(timeout: 3))
         XCTAssertTrue(alert.staticTexts["Alert A"].exists)
-        sleep(4)
+        sleep(2)
         let bShownOverA = alert.staticTexts["Alert B"].exists
         if !bShownOverA { closeAlert() }
         XCTAssertTrue(alert.staticTexts["Alert B"].waitForExistence(timeout: 4),

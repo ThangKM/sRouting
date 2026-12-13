@@ -21,22 +21,42 @@ enum ProbeAlert: SRAlertRoute {
 
 enum ProbeDialog: SRConfirmationDialogRoute {
     case a
+    case b
 
-    var titleKey: LocalizedStringKey { "Dialog A" }
-    var identifier: String { "probe-dialog" }
+    // Equality compares `identifier`, so each case needs its own, and these must not use `==` (it would recurse).
+    private var isA: Bool {
+        switch self {
+        case .a: true
+        case .b: false
+        }
+    }
+
+    var titleKey: LocalizedStringKey { isA ? "Dialog A" : "Dialog B" }
+    var identifier: String { isA ? "probe-dialog" : "probe-dialog-b" }
     var titleVisibility: Visibility { .visible }
     var message: some View { Text("Dialog message") }
-    var actions: some View { Button("Dialog OK") { } }
+    var actions: some View { Button(isA ? "Dialog OK" : "Dialog B OK") { } }
 }
 
 enum ProbePopover: SRPopoverRoute {
     case a
+    case b
 
-    var identifier: String { "probe-popover" }
+    // Equality compares `identifier`, so each case needs its own, and these must not use `==` (it would recurse).
+    private var isA: Bool {
+        switch self {
+        case .a: true
+        case .b: false
+        }
+    }
+
+    var identifier: String { isA ? "probe-popover" : "probe-popover-b" }
     var attachmentAnchor: PopoverAttachmentAnchor { .rect(.bounds) }
     var arrowEdge: Edge? { .top }
     var content: some View {
-        Text("Popover A").accessibilityIdentifier("screen-popoverA").padding()
+        Text(isA ? "Popover A" : "Popover B")
+            .accessibilityIdentifier(isA ? "screen-popoverA" : "screen-popoverB")
+            .padding()
     }
 }
 
@@ -59,10 +79,6 @@ enum RootRoute {
 
 @sRoute
 enum ProbeRoute {
-    typealias AlertRoute = ProbeAlert
-    typealias ConfirmationDialogRoute = ProbeDialog
-    typealias PopoverRoute = ProbePopover
-
     case sheetA
     case sheetB
     case coverA

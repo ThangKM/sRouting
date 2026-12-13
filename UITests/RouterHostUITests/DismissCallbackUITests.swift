@@ -83,7 +83,7 @@ final class DismissCallbackUITests: RouterUITestCase {
         launch()
         tap("A sheet notify twice")
         XCTAssertTrue(screen("sheetA").waitForExistence(timeout: 3))
-        sleep(4)
+        sleep(2)
         XCTAssertTrue(screen("sheetA").exists)
         tap("Close sheetA")
         XCTAssertTrue(screen("sheetA").waitForNonExistence(timeout: 3))
@@ -93,7 +93,8 @@ final class DismissCallbackUITests: RouterUITestCase {
     func testSheetReplacedBySheet() {
         launch()
         tap("A sheet notify, then A sheetB")
-        XCTAssertTrue(screen("sheetA").waitForExistence(timeout: 3))
+        // sheetA can already be replaced when the test first looks (1.5 s trigger); refresh=1 still shows it
+        // was presented and closed.
         XCTAssertTrue(screen("sheetB").waitForExistence(timeout: 8))
         assertRefreshed(1)
         tap("Close sheetB")
@@ -104,7 +105,8 @@ final class DismissCallbackUITests: RouterUITestCase {
     func testSheetReplacedByAlert() {
         launch()
         tap("A sheet notify, then A alert")
-        XCTAssertTrue(screen("sheetA").waitForExistence(timeout: 3))
+        // sheetA can already be replaced when the test first looks (1.5 s trigger); refresh=1 still shows it
+        // was presented and closed.
         XCTAssertTrue(alert.waitForExistence(timeout: 8))
         assertRefreshed(1)
         closeAlert()
@@ -114,8 +116,10 @@ final class DismissCallbackUITests: RouterUITestCase {
     func testSheetClosedByDismissAll() {
         launch()
         tap("A sheet notify, then dismissAll")
-        XCTAssertTrue(screen("sheetA").waitForExistence(timeout: 3))
-        XCTAssertTrue(screen("sheetA").waitForNonExistence(timeout: 8))
+        // sheetA can already be replaced when the test first looks (1.5 s trigger); refresh=1 still shows it
+        // was presented and closed.
+        sleep(3)
+        XCTAssertFalse(screen("sheetA").exists)
         assertRefreshed(1)
     }
 }

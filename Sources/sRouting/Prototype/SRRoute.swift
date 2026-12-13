@@ -97,9 +97,6 @@ public struct AlertEmptyRoute: SRAlertRoute {
 public protocol SRRoute: Hashable, Codable, Sendable {
     
     associatedtype Screen: View
-    associatedtype AlertRoute: SRAlertRoute
-    associatedtype ConfirmationDialogRoute: SRConfirmationDialogRoute
-    associatedtype PopoverRoute: SRPopoverRoute
 
     var path: String { get }
 
@@ -109,15 +106,6 @@ public protocol SRRoute: Hashable, Codable, Sendable {
 }
 
 extension SRRoute {
-    
-    /// Provide default type for the ``SRAlertRoute``
-    public typealias AlertRoute = AlertEmptyRoute
-    
-    /// Provide default type for the ``SRConfirmationDialogRoute``
-    public typealias ConfirmationDialogRoute = ConfirmationDialogEmptyRoute
-
-    /// Provide default type for the ``SRPopoverRoute``
-    public typealias PopoverRoute = PopoverEmptyRoute
     
     public var transaction: SwiftUI.Transaction? { .none }
     

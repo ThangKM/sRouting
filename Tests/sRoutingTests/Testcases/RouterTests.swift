@@ -15,10 +15,22 @@ import Testing
 @MainActor
 struct RouterTests {
     
-    let router = SRRouter(TestRoute.self)
+    let router = TestRouter()
     let coordinator = Coordinator()
     let context = SRContext()
-    
+
+    @Test
+    func init_withoutPresentationTypes_defaultsToEmptyTypes() {
+        let router = SRRouter(TestRoute.self)
+        #expect(type(of: router) == SRRouter<TestRoute, AlertEmptyRoute, ConfirmationDialogEmptyRoute, PopoverEmptyRoute>.self)
+    }
+
+    @Test
+    func init_withSomePresentationTypes_keepsThemAndDefaultsTheRest() {
+        let router = SRRouter(TestRoute.self, alert: TestErrorRoute.self)
+        #expect(type(of: router) == SRRouter<TestRoute, TestErrorRoute, ConfirmationDialogEmptyRoute, PopoverEmptyRoute>.self)
+    }
+
     @Test
     func testSelectTabbarItem() async throws {
         var tabIndex = 0

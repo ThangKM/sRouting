@@ -4,7 +4,7 @@
 
 ### Creating a Router
 
-- ``init(_:)``
+- ``init(_:alert:dialog:popover:)``
 
 ### Presenting Screens
 

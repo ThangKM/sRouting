@@ -8,13 +8,14 @@
 import SwiftUI
 import sRouting
 
-struct BookieNavigationView<Content, Route>: View where Content: View, Route: SRRoute {
+struct BookieNavigationView<Content, Route, Alert, Dialog, Popover>: View
+where Content: View, Route: SRRoute, Alert: SRAlertRoute, Dialog: SRConfirmationDialogRoute, Popover: SRPopoverRoute {
     
     @Environment(\.dismiss)
     private var dismissAction
     
     let title: String
-    let router: SRRouter<Route>
+    let router: SRRouter<Route, Alert, Dialog, Popover>
     let isBackType: Bool
    
     @ViewBuilder

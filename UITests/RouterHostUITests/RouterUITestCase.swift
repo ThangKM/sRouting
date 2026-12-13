@@ -66,24 +66,27 @@ class RouterUITestCase: XCTestCase {
     }
 
     var dialogOK: XCUIElement { app.buttons["Dialog OK"].firstMatch }
+    var dialogBOK: XCUIElement { app.buttons["Dialog B OK"].firstMatch }
 
-    func closeDialog() {
-        dialogOK.tap()
-        XCTAssertTrue(dialogOK.waitForNonExistence(timeout: 3))
+    func closeDialog(_ button: XCUIElement? = nil) {
+        let button = button ?? dialogOK
+        button.tap()
+        XCTAssertTrue(button.waitForNonExistence(timeout: 3))
     }
 
     /// Closes a popover by tapping outside it (anchored popover), or swiping it down (sheet-adapted).
-    func closePopover() {
+    func closePopover(_ name: String = "popoverA") {
         if #available(iOS 26, *) {
             app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.97)).tap()
         } else {
             swipeDownSheet()
         }
-        XCTAssertTrue(screen("popoverA").waitForNonExistence(timeout: 3))
+        XCTAssertTrue(screen(name).waitForNonExistence(timeout: 3))
     }
 
     private var anythingPresented: Bool {
-        alert.exists || dialogOK.exists || screen("popoverA").exists
+        alert.exists || dialogOK.exists || dialogBOK.exists
+            || screen("popoverA").exists || screen("popoverB").exists
             || screen("sheetA").exists || screen("sheetB").exists || screen("coverA").exists
     }
 
@@ -94,8 +97,12 @@ class RouterUITestCase: XCTestCase {
                 closeAlert()
             } else if dialogOK.exists {
                 closeDialog()
+            } else if dialogBOK.exists {
+                closeDialog(dialogBOK)
             } else if screen("popoverA").exists {
                 closePopover()
+            } else if screen("popoverB").exists {
+                closePopover("popoverB")
             } else if screen("sheetB").exists {
                 tap("Close sheetB")
                 _ = screen("sheetB").waitForNonExistence(timeout: 3)

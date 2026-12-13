@@ -16,10 +16,6 @@ To create a route, we must adhere to the `SRRoute` Protocol.
 @sRoute
 enum HomeRoute {
 
-    typealias AlertRoute = YourAlertRoute // Optional declarations
-    typealias ConfirmationDialogRoute = YourConfirmationDialogRoute // Optional declarations
-    typealias PopoverRoute = YourPopoverRoute // Optional declarations
-    
     case pastry
     case cake
     
@@ -48,10 +44,6 @@ This macro generates the `Paths` enum and `path` property but requires you to ma
 @sRoutePath
 enum HomeRoute: SRRoute {
 
-    typealias AlertRoute = YourAlertRoute // Optional declarations
-    typealias ConfirmationDialogRoute = YourConfirmationDialogRoute // Optional declarations
-    typealias PopoverRoute = YourPopoverRoute // Optional declarations
-    
     case pastry
     case cake
     
@@ -292,8 +284,9 @@ router.trigger(to: .editCake(id), with: .sheet, onDismiss: .init {
 
 A router shows one presentation at a time: a new one closes the current one first.
 
-To show an alert we use the `show(alert:)` function.
+To show an alert we use the `show(alert:)` function. Create the router with the alert type it shows (see Alerts, Confirmation Dialogs and Popovers below):
 ```swift
+ let router = SRRouter(HomeRoute.self, alert: YourAlertRoute.self)
  router.show(alert: YourAlertRoute.alert)
 ```
 To dismiss a screen we use the `dismiss()` function.
@@ -343,7 +336,7 @@ router.openWindow(windowTrans: .init(value: book.id))
 
 ### Alerts, Confirmation Dialogs and Popovers
 
-Declare the route types and set them on your ``SRRoute`` with `typealias AlertRoute`, `ConfirmationDialogRoute` and `PopoverRoute`:
+Declare the presentation types, then pass the ones a screen uses to its ``SRRouter``. Any you leave out default to empty types:
 
 ```swift
 enum YourAlertRoute: SRAlertRoute {
@@ -366,6 +359,11 @@ enum YourConfirmationDialogRoute: SRConfirmationDialogRoute {
 ```
 
 ```swift
+let router = SRRouter(HomeRoute.self,
+                      alert: YourAlertRoute.self,
+                      dialog: YourConfirmationDialogRoute.self,
+                      popover: YourPopoverRoute.self)
+
 router.show(alert: YourAlertRoute.lostConnection)
 router.show(dialog: YourConfirmationDialogRoute.deleteBook)
 router.show(popover: YourPopoverRoute.info)

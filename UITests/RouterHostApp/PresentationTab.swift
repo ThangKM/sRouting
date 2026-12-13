@@ -11,15 +11,15 @@ import SwiftUI
 
 /// Delay between the two triggers of a scenario. Long enough that XCUITest's idle wait after a tap
 /// finishes before the second trigger fires.
-private let secondTriggerDelay: Duration = .seconds(3)
+private let secondTriggerDelay: Duration = .seconds(1.5)
 
 struct PresentationTab: View {
 
     @Environment(HostEvents.self) private var events
-    @State private var routerA = SRRouter(ProbeRoute.self)
+    @State private var routerA = SRRouter(ProbeRoute.self, alert: ProbeAlert.self, dialog: ProbeDialog.self, popover: ProbePopover.self)
     /// Updated only by onDismiss actions A passes when it presents: proves the callback lands in A.
     @State private var refreshedInA = 0
-    @State private var routerB = SRRouter(ProbeRoute.self)
+    @State private var routerB = SRRouter(ProbeRoute.self, alert: ProbeAlert.self, dialog: ProbeDialog.self, popover: ProbePopover.self)
 
     /// Counts each onDismiss call in the events line as `refresh=N`.
     private var refresh: AsyncActionVoid {
@@ -105,7 +105,7 @@ struct PresentationTab: View {
                     Button("A sheet, sheetB, then sheet") {
                         routerA.trigger(to: .sheetA, with: .sheet)
                         later { routerA.trigger(to: .sheetB, with: .sheet) }
-                        later(2) { routerA.trigger(to: .sheetA, with: .sheet) }
+                        later(3) { routerA.trigger(to: .sheetA, with: .sheet) }
                     }
                     Button("A sheet+sheetB+sheet same tick") {
                         routerA.trigger(to: .sheetA, with: .sheet)
@@ -148,6 +148,16 @@ struct PresentationTab: View {
                         routerA.show(dialog: .a)
                         later { routerA.dismissAll() }
                     }
+                    Button("A dialog, then A dialogB") {
+                        routerA.show(dialog: .a)
+                        later { routerA.show(dialog: .b) }
+                    }
+                    .onDialogRouting(of: routerA, for: .b)
+                    Button("A popover, then A popoverB") {
+                        routerA.show(popover: .a)
+                        later { routerA.show(popover: .b) }
+                    }
+                    .onPopoverRouting(of: routerA, for: .b)
                     Button("A alert+sheetB same tick") {
                         routerA.show(alert: .a)
                         routerA.trigger(to: .sheetB, with: .sheet)
@@ -191,7 +201,7 @@ struct PresentedScreen: View {
 
     let name: String
     @Environment(SRContext.self) private var context: SRContext?
-    @State private var router = SRRouter(ProbeRoute.self)
+    @State private var router = SRRouter(ProbeRoute.self, alert: ProbeAlert.self, dialog: ProbeDialog.self, popover: ProbePopover.self)
 
     var body: some View {
         VStack(spacing: 20) {

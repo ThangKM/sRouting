@@ -7,8 +7,19 @@
 
 import SwiftUI
 
+/// Drives navigation for `Route` and shows the router's own alert, confirmation dialog and popover types.
+///
+/// Pass only the presentation types a screen uses; the others default to empty types.
+///
+/// ### Example
+/// ```swift
+/// SRRouter(HomeRoute.self)
+/// SRRouter(LoginRoute.self, alert: LoginAlert.self)
+/// SRRouter(AppRoute.self, alert: AppAlert.self, dialog: AppDialog.self, popover: AppPopover.self)
+/// ```
 @Observable @MainActor
-public final class SRRouter<Route> where Route: SRRoute {
+public final class SRRouter<Route, Alert, Dialog, Popover>
+where Route: SRRoute, Alert: SRAlertRoute, Dialog: SRConfirmationDialogRoute, Popover: SRPopoverRoute {
     
     public typealias AcceptionCallback = @Sendable (_ accepted: Bool) -> Void
     public typealias ErrorHandler = @Sendable (_ error: Error?) -> Void
@@ -19,7 +30,10 @@ public final class SRRouter<Route> where Route: SRRoute {
     /// Anchored dialogs and popovers wait for it, since UIKit can't present them while it is still on screen.
     internal var isPresentingModal: Bool = false
     
-    public init(_ route: Route.Type) { }
+    public init(_ route: Route.Type,
+                alert: Alert.Type = AlertEmptyRoute.self,
+                dialog: Dialog.Type = ConfirmationDialogEmptyRoute.self,
+                popover: Popover.Type = PopoverEmptyRoute.self) { }
     
     
     /// Open a new coordinator
@@ -38,13 +52,13 @@ public final class SRRouter<Route> where Route: SRRoute {
     
     /// Show confirmation dialog
     /// - Parameter dialog: ``SRConfirmationDialogRoute``
-    public func show(dialog: Route.ConfirmationDialogRoute) {
+    public func show(dialog: Dialog) {
         transition = .init(with: dialog)
     }
     
     /// Show popover
     /// - Parameter popover: ``SRPopoverRoute``
-    public func show(popover: Route.PopoverRoute) {
+    public func show(popover: Popover) {
         transition = .init(with: popover)
     }
     
@@ -97,7 +111,7 @@ public final class SRRouter<Route> where Route: SRRoute {
     /// ```swift
     /// router.show(alert:  AppAlertErrors.lossConnection)
     /// ```
-    public func show(alert: Route.AlertRoute, withTransaction transaction: WithTransaction? = .none) {
+    public func show(alert: Alert, withTransaction transaction: WithTransaction? = .none) {
         transition = .init(with: alert, and: transaction)
     }
 

@@ -21,9 +21,10 @@ where Route: SRRoute {
         case push(Route)
         case present(Route)
         case sheet(Route)
-        case alert(Route.AlertRoute)
-        case confirmationDialog(Route.ConfirmationDialogRoute)
-        case popover(Route.PopoverRoute)
+        // Stored type-erased: the router's own alert, dialog and popover types aren't part of `Route`.
+        case alert(any SRAlertRoute)
+        case confirmationDialog(any SRConfirmationDialogRoute)
+        case popover(any SRPopoverRoute)
         case selectTab(any IntRawRepresentable)
         case popToRoute(any StringRawRepresentable)
         case openWindow(SRWindowTransition)
@@ -51,11 +52,11 @@ where Route: SRRoute {
         self.init(with: .switchRoot(route), and: transaction)
     }
 
-    init(with route: Route.PopoverRoute, and transaction: WithTransaction? = .none) {
+    init(with route: some SRPopoverRoute, and transaction: WithTransaction? = .none) {
         self.init(with: .popover(route), and: transaction)
     }
 
-    init(with route: Route.ConfirmationDialogRoute, and transaction: WithTransaction? = .none) {
+    init(with route: some SRConfirmationDialogRoute, and transaction: WithTransaction? = .none) {
         self.init(with: .confirmationDialog(route), and: transaction)
     }
 
@@ -63,7 +64,7 @@ where Route: SRRoute {
         self.init(with: .selectTab(tab), and: transaction)
     }
 
-    init(with alert: Route.AlertRoute, and transaction: WithTransaction? = .none) {
+    init(with alert: some SRAlertRoute, and transaction: WithTransaction? = .none) {
         self.init(with: .alert(alert), and: transaction)
     }
 
@@ -119,17 +120,17 @@ extension SRTransition {
         }
     }
 
-    var alert: Route.AlertRoute? {
+    var alert: (any SRAlertRoute)? {
         guard case .alert(let alert) = action else { return nil }
         return alert
     }
 
-    var confirmationDialog: Route.ConfirmationDialogRoute? {
+    var confirmationDialog: (any SRConfirmationDialogRoute)? {
         guard case .confirmationDialog(let dialog) = action else { return nil }
         return dialog
     }
 
-    var popover: Route.PopoverRoute? {
+    var popover: (any SRPopoverRoute)? {
         guard case .popover(let popover) = action else { return nil }
         return popover
     }

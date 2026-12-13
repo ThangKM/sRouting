@@ -17,6 +17,7 @@ A coordinator declared with ``sRouteCoordinator(tabs:stacks:)`` owns the navigat
 
 - <doc:MeetsRouting>
 - <doc:GettingStarted>
+- <doc:OrganizingRoutes>
 
 ### Routes
 

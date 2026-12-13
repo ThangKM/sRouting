@@ -17,7 +17,7 @@ struct TestContext {
     
     let context = SRContext()
     let coordinator = Coordinator()
-    let router = SRRouter(TestRoute.self)
+    let router = TestRouter()
     
     @Test
     func testRouting() async throws {
@@ -196,7 +196,7 @@ struct TestContext {
 
     @Test
     func testSiblingRoutersEachCountTheirSheet() async throws {
-        let other = SRRouter(TestRoute.self)
+        let other = TestRouter()
         let sut = VStack {
             TestScreen(router: router, tests: nil)
             TestScreen(router: other, tests: nil)

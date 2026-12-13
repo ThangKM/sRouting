@@ -93,7 +93,8 @@ final class ModalCountUITests: RouterUITestCase {
     func testSheetReplacedBySheetCountsOnce() {
         launch()
         tap("A sheet, then A sheetB")
-        assertModals(1, on: "sheetA")
+        // The second trigger fires 1.5 s after the tap, before XCUITest finishes waiting for the app to idle,
+        // so the first presentation may already be replaced when the test first looks: check the end state.
         XCTAssertTrue(screen("sheetB").waitForExistence(timeout: 8))
         assertModals(1, on: "sheetB")
         tap("Close sheetB")
@@ -104,7 +105,8 @@ final class ModalCountUITests: RouterUITestCase {
     func testSheetReplacedByAlertDropsToZero() {
         launch()
         tap("A sheet, then A alert")
-        assertModals(1, on: "sheetA")
+        // The second trigger fires 1.5 s after the tap, before XCUITest finishes waiting for the app to idle,
+        // so the first presentation may already be replaced when the test first looks: check the end state.
         XCTAssertTrue(alert.waitForExistence(timeout: 8))
         assertModalsAfterClosing(0)
         closeAlert()
@@ -125,9 +127,11 @@ final class ModalCountUITests: RouterUITestCase {
     func testSiblingSheetsQueued() {
         launch()
         tap("A sheet, then B sheetB")
-        assertModals(1, on: "sheetA")
-        sleep(4)
+        // B's sheet is requested 1.5 s after the tap, before XCUITest can read sheetA's count, so check it
+        // once B is queued: sheetA is still the one on screen and the count already includes B.
+        XCTAssertTrue(screen("sheetA").waitForExistence(timeout: 3))
         assertModals(2, on: "sheetA")
+        XCTAssertFalse(screen("sheetB").exists, "sheetB waits for sheetA to close")
         tap("Close sheetA")
         XCTAssertTrue(screen("sheetB").waitForExistence(timeout: 5))
         assertModals(1, on: "sheetB")

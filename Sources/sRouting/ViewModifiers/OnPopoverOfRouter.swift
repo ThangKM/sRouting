@@ -7,10 +7,11 @@
 
 import SwiftUI
 
-struct OnPopoverOfRouter<Route>: ViewModifier where Route: SRRoute {
+struct OnPopoverOfRouter<Route, Alert, Dialog, Popover>: ViewModifier
+where Route: SRRoute, Alert: SRAlertRoute, Dialog: SRConfirmationDialogRoute, Popover: SRPopoverRoute {
     
-    private let popoverRoute: Route.PopoverRoute
-    private let router: SRRouter<Route>
+    private let popoverRoute: Popover
+    private let router: SRRouter<Route, Alert, Dialog, Popover>
     @Environment(\.scenePhase) private var scenePhase
     @Environment(SRContext.self) private var context: SRContext?
     
@@ -37,7 +38,7 @@ struct OnPopoverOfRouter<Route>: ViewModifier where Route: SRRoute {
         popoverRoute.content
     }
     
-    init(router: SRRouter<Route>, popover: Route.PopoverRoute, tests: UnitTestActions<Self>? = nil) {
+    init(router: SRRouter<Route, Alert, Dialog, Popover>, popover: Popover, tests: UnitTestActions<Self>? = nil) {
         self.router = router
         self.popoverRoute = popover
         self.tests = tests
@@ -67,7 +68,7 @@ struct OnPopoverOfRouter<Route>: ViewModifier where Route: SRRoute {
                 .presentationCompactAdaptation(.popover)
         })
         .onChange(of: router.transition, { oldValue, newValue in
-            if newValue.popover == popoverRoute {
+            if newValue.popover as? Popover == popoverRoute {
                 #if os(iOS)
                 guard usesAnchoredPopover else { return }
                 #endif
@@ -136,7 +137,7 @@ extension View {
     ///   - router: ``SRRouter``
     ///   - popover: ``SRPopoverRoute``
     /// - Returns: `some View`
-    public func onPopoverRouting<Route: SRRoute>(of router: SRRouter<Route>, for popover: Route.PopoverRoute) -> some View {
+    public func onPopoverRouting<Route, Alert, Dialog, Popover>(of router: SRRouter<Route, Alert, Dialog, Popover>, for popover: Popover) -> some View {
         self.modifier(OnPopoverOfRouter(router: router, popover: popover))
     }
     
@@ -146,9 +147,9 @@ extension View {
     ///   - router: ``SRRouter``
     ///   - popover: ``SRPopoverRoute``
     /// - Returns: `some View`
-    func onPopoverRouting<Route: SRRoute>(of router: SRRouter<Route>,
-                                          for popover: Route.PopoverRoute,
-                                          tests: UnitTestActions<OnPopoverOfRouter<Route>>?) -> some View {
+    func onPopoverRouting<Route, Alert, Dialog, Popover>(of router: SRRouter<Route, Alert, Dialog, Popover>,
+                                                         for popover: Popover,
+                                                         tests: UnitTestActions<OnPopoverOfRouter<Route, Alert, Dialog, Popover>>?) -> some View {
         self.modifier(OnPopoverOfRouter(router: router, popover: popover, tests: tests))
     }
 }

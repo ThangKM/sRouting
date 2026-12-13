@@ -7,10 +7,11 @@
 
 import SwiftUI
 
-struct DialogRouterModifier<Route>: ViewModifier where Route: SRRoute {
+struct DialogRouterModifier<Route, Alert, Dialog, Popover>: ViewModifier
+where Route: SRRoute, Alert: SRAlertRoute, Dialog: SRConfirmationDialogRoute, Popover: SRPopoverRoute {
     
-    private let dialogRoute: Route.ConfirmationDialogRoute
-    private let router: SRRouter<Route>
+    private let dialogRoute: Dialog
+    private let router: SRRouter<Route, Alert, Dialog, Popover>
     @Environment(\.scenePhase) private var scenePhase
     @Environment(SRContext.self) private var context: SRContext?
     
@@ -42,7 +43,7 @@ struct DialogRouterModifier<Route>: ViewModifier where Route: SRRoute {
         dialogRoute.message
     }
     
-    init(router: SRRouter<Route>, dialog: Route.ConfirmationDialogRoute, tests: UnitTestActions<Self>? = nil) {
+    init(router: SRRouter<Route, Alert, Dialog, Popover>, dialog: Dialog, tests: UnitTestActions<Self>? = nil) {
         self.router = router
         self.dialogRoute = dialog
         self.tests = tests
@@ -73,7 +74,7 @@ struct DialogRouterModifier<Route>: ViewModifier where Route: SRRoute {
             dialogMessage
         })
         .onChange(of: router.transition, { oldValue, newValue in
-            if newValue.confirmationDialog == dialogRoute {
+            if newValue.confirmationDialog as? Dialog == dialogRoute {
                 guard usesAnchoredDialog else { return }
                 if router.isPresentingModal {
                     isWaitingForModal = true
@@ -141,7 +142,7 @@ extension View {
     ///   - router: ``SRRouter``
     ///   - dialog: ``SRConfirmationDialogRoute``
     /// - Returns: `some View`
-    public func onDialogRouting<Route: SRRoute>(of router: SRRouter<Route>, for dialog: Route.ConfirmationDialogRoute) -> some View {
+    public func onDialogRouting<Route, Alert, Dialog, Popover>(of router: SRRouter<Route, Alert, Dialog, Popover>, for dialog: Dialog) -> some View {
         self.modifier(DialogRouterModifier(router: router, dialog: dialog))
     }
     
@@ -151,9 +152,9 @@ extension View {
     ///   - router: ``SRRouter``
     ///   - dialog: ``SRConfirmationDialogRoute``
     /// - Returns: `some View`
-    func onDialogRouting<Route: SRRoute>(of router: SRRouter<Route>,
-                                         for dialog: Route.ConfirmationDialogRoute,
-                                         tests: UnitTestActions<DialogRouterModifier<Route>>?) -> some View {
+    func onDialogRouting<Route, Alert, Dialog, Popover>(of router: SRRouter<Route, Alert, Dialog, Popover>,
+                                                        for dialog: Dialog,
+                                                        tests: UnitTestActions<DialogRouterModifier<Route, Alert, Dialog, Popover>>?) -> some View {
         self.modifier(DialogRouterModifier(router: router, dialog: dialog, tests: tests))
     }
 }

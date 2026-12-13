@@ -89,9 +89,13 @@ final class NavigationUITests: RouterUITestCase {
         tap("Nav push step1")
         tap("step1 push next")
         XCTAssertTrue(screen("step2").waitForExistence(timeout: 3))
+        // A true edge pan: before iOS 26 the back gesture only starts at the screen edge and needs some speed.
         let window = app.windows.firstMatch
-        window.coordinate(withNormalizedOffset: CGVector(dx: 0.01, dy: 0.5))
-            .press(forDuration: 0.1, thenDragTo: window.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)))
+        window.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5))
+            .press(forDuration: 0.05,
+                   thenDragTo: window.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)),
+                   withVelocity: .fast,
+                   thenHoldForDuration: 0)
         XCTAssertTrue(screen("step2").waitForNonExistence(timeout: 3), "swipe back pops")
         XCTAssertTrue(screen("step1").exists)
         tap("step1 push next")

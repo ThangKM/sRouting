@@ -14,7 +14,7 @@ import Testing
 @MainActor
 struct RouterModifierTests {
     
-    let router = SRRouter(TestRoute.self)
+    let router = TestRouter()
     let coordinator = Coordinator()
     let context = SRContext()
 
@@ -466,7 +466,7 @@ struct RouterModifierTests {
     @Test
     func testAnchoredDialogClosesWhenRouterPresentsSomethingElse() async throws {
         guard usesAnchoredPresentation else { return }
-        let box = ValueBox<DialogRouterModifier<TestRoute>?>(value: nil)
+        let box = ValueBox<DialogRouterModifier<TestRoute, TestErrorRoute, TestDialog, TestPopover>?>(value: nil)
         let sut = DialogScreen(router: router, tests: .init(didChangeTransition: { box.update(with: $0) }))
         ViewHosting.host(view: sut)
         router.show(dialog: .confirmOK)
@@ -480,7 +480,7 @@ struct RouterModifierTests {
     @Test
     func testAnchoredDialogClosesOnDismissAll() async throws {
         guard usesAnchoredPresentation else { return }
-        let box = ValueBox<DialogRouterModifier<TestRoute>?>(value: nil)
+        let box = ValueBox<DialogRouterModifier<TestRoute, TestErrorRoute, TestDialog, TestPopover>?>(value: nil)
         let sut = DialogScreen(router: router, tests: .init(didChangeTransition: { box.update(with: $0) }))
             .environment(context)
         ViewHosting.host(view: sut)
@@ -495,7 +495,7 @@ struct RouterModifierTests {
     @Test
     func testAnchoredPopoverClosesWhenRouterPresentsSomethingElse() async throws {
         guard usesAnchoredPresentation else { return }
-        let box = ValueBox<OnPopoverOfRouter<TestRoute>?>(value: nil)
+        let box = ValueBox<OnPopoverOfRouter<TestRoute, TestErrorRoute, TestDialog, TestPopover>?>(value: nil)
         let sut = PopoverScreen(router: router, tests: .init(didChangeTransition: { box.update(with: $0) }))
         ViewHosting.host(view: sut)
         router.show(popover: .testPopover)
@@ -509,7 +509,7 @@ struct RouterModifierTests {
     @Test
     func testAnchoredPopoverClosesOnDismissAll() async throws {
         guard usesAnchoredPresentation else { return }
-        let box = ValueBox<OnPopoverOfRouter<TestRoute>?>(value: nil)
+        let box = ValueBox<OnPopoverOfRouter<TestRoute, TestErrorRoute, TestDialog, TestPopover>?>(value: nil)
         let sut = PopoverScreen(router: router, tests: .init(didChangeTransition: { box.update(with: $0) }))
             .environment(context)
         ViewHosting.host(view: sut)
@@ -535,7 +535,7 @@ struct RouterModifierTests {
     @Test
     func testAnchoredPopoverWaitsForModalToClose() async throws {
         guard usesAnchoredPresentation else { return }
-        let box = ValueBox<OnPopoverOfRouter<TestRoute>?>(value: nil)
+        let box = ValueBox<OnPopoverOfRouter<TestRoute, TestErrorRoute, TestDialog, TestPopover>?>(value: nil)
         let sut = PopoverScreen(router: router, tests: .init(didChangeTransition: { box.update(with: $0) }))
         ViewHosting.host(view: sut)
         router.isPresentingModal = true
@@ -550,7 +550,7 @@ struct RouterModifierTests {
     @Test
     func testAnchoredDialogWaitsForModalToClose() async throws {
         guard usesAnchoredPresentation else { return }
-        let box = ValueBox<DialogRouterModifier<TestRoute>?>(value: nil)
+        let box = ValueBox<DialogRouterModifier<TestRoute, TestErrorRoute, TestDialog, TestPopover>?>(value: nil)
         let sut = DialogScreen(router: router, tests: .init(didChangeTransition: { box.update(with: $0) }))
         ViewHosting.host(view: sut)
         router.isPresentingModal = true
@@ -565,7 +565,7 @@ struct RouterModifierTests {
     @Test
     func testAnchoredPopoverWaitIsCancelledByAnotherPresentation() async throws {
         guard usesAnchoredPresentation else { return }
-        let box = ValueBox<OnPopoverOfRouter<TestRoute>?>(value: nil)
+        let box = ValueBox<OnPopoverOfRouter<TestRoute, TestErrorRoute, TestDialog, TestPopover>?>(value: nil)
         let sut = PopoverScreen(router: router, tests: .init(didChangeTransition: { box.update(with: $0) }))
         ViewHosting.host(view: sut)
         router.isPresentingModal = true
@@ -581,7 +581,7 @@ struct RouterModifierTests {
     @Test
     func testRouterClosesSheetBeforeAnchoredDialog() async throws {
         guard usesAnchoredPresentation else { return }
-        let box = ValueBox<RouterModifier<TestRoute>?>(value: nil)
+        let box = ValueBox<RouterModifier<TestRoute, TestErrorRoute, TestDialog, TestPopover>?>(value: nil)
         let sut = TestScreen(router: router, tests: .init(didChangeTransition: { box.update(with: $0) }))
         ViewHosting.host(view: sut)
         try await Task.sleep(for: .milliseconds(10))
@@ -596,7 +596,7 @@ struct RouterModifierTests {
     @Test
     func testRouterClosesSheetBeforeAnchoredPopover() async throws {
         guard usesAnchoredPresentation else { return }
-        let box = ValueBox<RouterModifier<TestRoute>?>(value: nil)
+        let box = ValueBox<RouterModifier<TestRoute, TestErrorRoute, TestDialog, TestPopover>?>(value: nil)
         let sut = TestScreen(router: router, tests: .init(didChangeTransition: { box.update(with: $0) }))
         ViewHosting.host(view: sut)
         try await Task.sleep(for: .milliseconds(10))

@@ -11,10 +11,11 @@ import Testing
 
 @testable import sRouting
 
-struct TestScreen<R>: View where R: SRRoute {
+struct TestScreen<R, A, D, P>: View
+where R: SRRoute, A: SRAlertRoute, D: SRConfirmationDialogRoute, P: SRPopoverRoute {
     
-    let router: SRRouter<R>
-    let tests: UnitTestActions<RouterModifier<R>>?
+    let router: SRRouter<R, A, D, P>
+    let tests: UnitTestActions<RouterModifier<R, A, D, P>>?
     
     var body: some View {
         Text("TestScreen.Screen.Text")
@@ -25,8 +26,8 @@ struct TestScreen<R>: View where R: SRRoute {
 
 struct DialogScreen: View {
     
-    let router: SRRouter<TestRoute>
-    let tests: UnitTestActions<DialogRouterModifier<TestRoute>>?
+    let router: SRRouter<TestRoute, TestErrorRoute, TestDialog, TestPopover>
+    let tests: UnitTestActions<DialogRouterModifier<TestRoute, TestErrorRoute, TestDialog, TestPopover>>?
     
     var body: some View {
         Text("DialogScreen.Text")
@@ -37,8 +38,8 @@ struct DialogScreen: View {
 
 struct PopoverScreen: View {
     
-    let router: SRRouter<TestRoute>
-    let tests: UnitTestActions<OnPopoverOfRouter<TestRoute>>?
+    let router: SRRouter<TestRoute, TestErrorRoute, TestDialog, TestPopover>
+    let tests: UnitTestActions<OnPopoverOfRouter<TestRoute, TestErrorRoute, TestDialog, TestPopover>>?
     
     var body: some View {
         Text("DialogScreen.Text")
@@ -50,7 +51,7 @@ struct TestCoordinatorView: View {
     
     let context: SRContext
     let coordinator: Coordinator
-    let router: SRRouter<TestRoute>
+    let router: SRRouter<TestRoute, TestErrorRoute, TestDialog, TestPopover>
     
     var body: some View {
         SRRootView(context: context, coordinator: coordinator) {

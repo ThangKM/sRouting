@@ -7,12 +7,13 @@
 
 import SwiftUI
 
-struct RouterModifier<Route>: ViewModifier where Route: SRRoute {
+struct RouterModifier<Route, Alert, Dialog, Popover>: ViewModifier
+where Route: SRRoute, Alert: SRAlertRoute, Dialog: SRConfirmationDialogRoute, Popover: SRPopoverRoute {
     
     typealias VoidAction = () -> Void
 
     /// A  screen's ``Router``
-    private let router: SRRouter<Route>
+    private let router: SRRouter<Route, Alert, Dialog, Popover>
 
     @Environment(SRCoordinatorEmitter.self)
     private var coordinatorEmitter: SRCoordinatorEmitter?
@@ -36,10 +37,13 @@ struct RouterModifier<Route>: ViewModifier where Route: SRRoute {
     @State private var sheetItem: RouteItem?
     /// Popover shown by the router.
     @State private var popoverItem: PopoverItem?
-    /// Alert shown by the router.
-    @State private var alert: Route.AlertRoute?
-    /// Confirmation dialog shown by the router.
-    @State private var dialog: Route.ConfirmationDialogRoute?
+    /// Alert shown by the router. Alerts use two slots that take turns: an alert replacing an open one goes in
+    /// the other slot, so the open alert's dismissal (which SwiftUI reports late) can't close the new one.
+    @State private var alert: Alert?
+    @State private var alternateAlert: Alert?
+    /// Confirmation dialog shown by the router, in two slots like ``alert``.
+    @State private var dialog: Dialog?
+    @State private var alternateDialog: Dialog?
     /// `onDismiss` of the cover or sheet on screen.
     @State private var activeDismissActions: [DismissSlot: AsyncActionVoid] = [:]
     /// `onDismiss` of sheets and covers that have ended. Run only from the native `onDismiss` of
@@ -49,8 +53,8 @@ struct RouterModifier<Route>: ViewModifier where Route: SRRoute {
     var isActivePresent: Bool { coverItem != nil }
     var isActiveSheet: Bool { sheetItem != nil }
     var isActivePopover: Bool { popoverItem != nil }
-    var isActiveAlert: Bool { alert != nil }
-    var isActiveDialog: Bool { dialog != nil }
+    var isActiveAlert: Bool { alert != nil || alternateAlert != nil }
+    var isActiveDialog: Bool { dialog != nil || alternateDialog != nil }
 
     /// The route shown by the full screen cover or sheet.
     var presentedRoute: Route? {
@@ -59,12 +63,8 @@ struct RouterModifier<Route>: ViewModifier where Route: SRRoute {
 
     /// `alert(_:item:)` and `confirmationDialog(_:item:)` need the iOS 27 SDK. Use
     /// `isPresented:presenting:`, as those overloads do, so Xcode 26 builds the package too.
-    private var isAlertPresented: Binding<Bool> {
-        Binding(get: { alert != nil }, set: { if !$0 { alert = nil } })
-    }
-
-    private var isDialogPresented: Binding<Bool> {
-        Binding(get: { dialog != nil }, set: { if !$0 { dialog = nil } })
+    private func isPresented<Item>(_ item: Binding<Item?>) -> Binding<Bool> {
+        Binding(get: { item.wrappedValue != nil }, set: { if !$0 { item.wrappedValue = nil } })
     }
 
     /// Whether any presentation is on screen.
@@ -75,7 +75,7 @@ struct RouterModifier<Route>: ViewModifier where Route: SRRoute {
     ///Action test holder
     private let tests: UnitTestActions<Self>?
     
-    init(router: SRRouter<Route>, tests: UnitTestActions<Self>? = .none) {
+    init(router: SRRouter<Route, Alert, Dialog, Popover>, tests: UnitTestActions<Self>? = .none) {
         self.router = router
         self.tests = tests
     }
@@ -95,17 +95,30 @@ struct RouterModifier<Route>: ViewModifier where Route: SRRoute {
                 item.route.screen
                     .environment(context)
             }
-            .alert(alert?.titleKey ?? "", isPresented: isAlertPresented, presenting: alert) { alert in
+            .alert(alert?.titleKey ?? "", isPresented: isPresented($alert), presenting: alert) { (alert: Alert) in
                 alert.actions
-            } message: { alert in
+            } message: { (alert: Alert) in
+                alert.message
+            }
+            .alert(alternateAlert?.titleKey ?? "", isPresented: isPresented($alternateAlert), presenting: alternateAlert) { (alert: Alert) in
+                alert.actions
+            } message: { (alert: Alert) in
                 alert.message
             }
             .confirmationDialog(dialog?.titleKey ?? "",
-                                isPresented: isDialogPresented,
+                                isPresented: isPresented($dialog),
                                 titleVisibility: dialog?.titleVisibility ?? .hidden,
-                                presenting: dialog) { dialog in
+                                presenting: dialog) { (dialog: Dialog) in
                 dialog.actions
-            } message: { dialog in
+            } message: { (dialog: Dialog) in
+                dialog.message
+            }
+            .confirmationDialog(alternateDialog?.titleKey ?? "",
+                                isPresented: isPresented($alternateDialog),
+                                titleVisibility: alternateDialog?.titleVisibility ?? .hidden,
+                                presenting: alternateDialog) { (dialog: Dialog) in
+                dialog.actions
+            } message: { (dialog: Dialog) in
                 dialog.message
             }
             .popoverIfAvailable(item: $popoverItem,
@@ -156,7 +169,7 @@ extension RouterModifier {
 
     /// A popover shown by the router, identified by its `identifier`.
     struct PopoverItem: Identifiable {
-        let popover: Route.PopoverRoute
+        let popover: Popover
         var id: String { popover.identifier }
     }
 
@@ -216,7 +229,9 @@ extension RouterModifier {
         sheetItem = nil
         popoverItem = nil
         alert = nil
+        alternateAlert = nil
         dialog = nil
+        alternateDialog = nil
         endDismissAction(of: .cover)
         endDismissAction(of: .sheet)
     }
@@ -262,8 +277,11 @@ extension RouterModifier {
             activeDismissActions[.sheet] = transition.onDismiss
             setPresentingModal(true)
         case .alert(let alert):
+            // The router only accepts its own `Alert`, `Dialog` and `Popover` types, so these casts succeed.
+            guard let alert = alert as? Alert else { break }
             showAlert(alert)
         case .confirmationDialog(let dialog):
+            guard let dialog = dialog as? Dialog else { break }
             #if os(iOS)
             if usesAnchoredDialog {
                 // The anchored dialog shows it: close what this router shows first.
@@ -275,6 +293,7 @@ extension RouterModifier {
             showDialog(dialog)
             #endif
         case .popover(let popover):
+            guard let popover = popover as? Popover else { break }
             #if os(iOS)
             if usesAnchoredPopover {
                 // The anchored popover shows it: close what this router shows first.
@@ -312,29 +331,25 @@ extension RouterModifier {
         tests?.didChangeTransition?(self)
     }
     
-    /// An alert on screen can't change its content, so a new alert replacing an open one is shown on the
-    /// next update, after the open one is dismissed.
-    private func showAlert(_ alert: Route.AlertRoute) {
-        let replacesAlert = self.alert != nil
+    /// An alert on screen can't change its content, so a new alert goes in the slot that isn't in use:
+    /// SwiftUI closes the open one and then shows the new one, as it does when an alert replaces a sheet.
+    private func showAlert(_ alert: Alert) {
+        let useAlternate = self.alert != nil
         dismissPresentations()
-        guard replacesAlert else {
-            self.alert = alert
-            return
-        }
-        Task { @MainActor in
+        if useAlternate {
+            alternateAlert = alert
+        } else {
             self.alert = alert
         }
     }
 
-    /// Same as ``showAlert(_:)``: a dialog replacing an open dialog is shown after the open one is dismissed.
-    private func showDialog(_ dialog: Route.ConfirmationDialogRoute) {
-        let replacesDialog = self.dialog != nil
+    /// Same as ``showAlert(_:)``, for confirmation dialogs.
+    private func showDialog(_ dialog: Dialog) {
+        let useAlternate = self.dialog != nil
         dismissPresentations()
-        guard replacesDialog else {
-            self.dialog = dialog
-            return
-        }
-        Task { @MainActor in
+        if useAlternate {
+            alternateDialog = dialog
+        } else {
             self.dialog = dialog
         }
     }
@@ -364,7 +379,7 @@ extension View {
     /// Observe router transitions
     /// - Parameter router: ``SRRouter``
     /// - Returns: some `View`
-    public func onRouting<Route: SRRoute>(of router: SRRouter<Route>) -> some View {
+    public func onRouting<Route, Alert, Dialog, Popover>(of router: SRRouter<Route, Alert, Dialog, Popover>) -> some View {
         self.modifier(RouterModifier(router: router))
     }
     
@@ -373,8 +388,8 @@ extension View {
     ///   - router: ``SRRouter``
     ///   - tests: Unit test action
     /// - Returns: some `View`
-    func onRouting<Route: SRRoute>(of router: SRRouter<Route>,
-                                   tests: UnitTestActions<RouterModifier<Route>>?) -> some View {
+    func onRouting<Route, Alert, Dialog, Popover>(of router: SRRouter<Route, Alert, Dialog, Popover>,
+                                                  tests: UnitTestActions<RouterModifier<Route, Alert, Dialog, Popover>>?) -> some View {
         self.modifier(RouterModifier(router: router, tests: tests))
     }
 }

@@ -156,7 +156,7 @@ struct MainTabbarView: View {
 - `router.popToRoot()`: Pop all the way to the root of the current stack.
 
 ### Advanced Actions
-- `router.show(alert: .error("Msg"))`: Show an alert (requires `AlertRoute` typealias in your Route enum).
+- `router.show(alert: .error("Msg"))`: Show an alert. The router must be created with that alert type: `SRRouter(HomeRoute.self, alert: AppAlert.self)`. Dialogs and popovers work the same way (`dialog:`, `popover:`); types you leave out default to empty types.
 - `router.show(dialog: .confirm)`: Show a confirmation dialog.
 - `router.show(popover: .info)`: Show a popover.
 - On iPad and iOS 26+, dialogs and popovers are anchored to a view: attach `.onDialogRouting(of: router, for: .confirm)` / `.onPopoverRouting(of: router, for: .info)` to the button they should point at.
@@ -185,6 +185,13 @@ enum HomeRoute {
     }
 }
 ```
+
+### Organizing Routes as a Tree
+For apps with several features, organize routes as a tree. Follow [Organizing Routes](Sources/sRouting/DocsRouting.docc/Articles/OrganizingRoutes.md) when adding or restructuring routes. In short:
+- `AppRoute` holds only root screens and one `@sSubRoute` case per feature, for example `mainRoute(MainRoute)` and `loginRoute(LoginRoute)`.
+- Each screen chooses how far it can route by the level of router it holds: `SRRouter(AppRoute.self)` reaches the whole tree, and a feature's router reaches only that feature.
+- Alerts, dialogs and popovers aren't part of a route: pass the types a screen uses to its router, e.g. `SRRouter(AppRoute.self, alert: LoginAlertRoute.self)`. Share common alerts through a delegating case like `.common(CommonAlertRoute)`. Alias written-out router types per feature (`typealias LoginRouter = SRRouter<LoginRoute, LoginAlertRoute, ConfirmationDialogEmptyRoute, PopoverEmptyRoute>`).
+- Register every pushed route type in `@sRouteObserver`. Give sibling routes different capital initials, because the path prefix comes from them (`MainRoute` and `MenuRoute` both become `mr_`). Associated values aren't part of a route's identity.
 
 ### Deep Linking & Global Routing
 Use `SRContext` to perform navigation from anywhere (e.g., in response to a push notification).
@@ -220,5 +227,5 @@ SRRootView(...) { ... }
 | Navigation push does nothing | Missing `.routeObserver(RouteObserver.self)` on the `NavigationStack` content | Add `.routeObserver(RouteObserver.self)` to the root view inside each `NavigationStack` |
 | Deep linking fails silently | `SRRootView` is not the root of the view hierarchy | Ensure `SRRootView` wraps the entire app content in the `@main` struct |
 | Tab selection binding has no effect | Using wrong tag type | `tabSelection` is an `Int`: tag each tab with `AppCoordinator.SRTabItem.home.rawValue` |
-| Alert, dialog or popover does not appear | Route enum missing `AlertRoute`, `ConfirmationDialogRoute` or `PopoverRoute` typealias | Add the required typealias to the route enum (e.g., `typealias AlertRoute = MyAlertRoute`) |
+| `show(alert:)` doesn't compile, or the type has no such member | The router was created without that presentation type, so it defaults to an empty type | Pass the type when creating the router: `SRRouter(HomeRoute.self, alert: MyAlertRoute.self)` (also `dialog:`, `popover:`) |
 | Dialog or popover does not appear on iPad / iOS 26+ | Missing anchor modifier | Attach `.onDialogRouting(of:for:)` / `.onPopoverRouting(of:for:)` to the view it should point at |
