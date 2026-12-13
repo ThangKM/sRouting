@@ -17,6 +17,14 @@ jobs:
       run: sudo xcode-select -s '/Applications/Xcode_27.2.app/Contents/Developer'
     - name: Show current version of Xcode
       run: xcodebuild -version
+    - name: Boot iOS simulator
+      # Boot before testing: a simulator cold-booted during the run stalls the tests' main actor for over a
+      # minute and can drop xcodebuild's connection to it.
+      run: |
+        UDID=$(xcrun simctl create "CI iPhone 17" "iPhone 17")
+        xcrun simctl boot "$UDID"
+        xcrun simctl bootstatus "$UDID" -b
+        echo "SIM_UDID=$UDID" >> "$GITHUB_ENV"
     - name: Run UI tests
       working-directory: UITests
       # Build swift-syntax from source: the prebuilt swift-syntax Xcode downloads doesn't match the runner's SDK.
@@ -24,7 +32,7 @@ jobs:
         xcodebuild test
         -project sRoutingUITests.xcodeproj
         -scheme RouterHostApp
-        -destination 'platform=iOS Simulator,name=iPhone 17,OS=latest'
+        -destination "id=$SIM_UDID"
         -IDEPackageEnablePrebuilts=NO
         -resultBundlePath UITestResults.xcresult
     - name: Upload test results
