@@ -7,11 +7,14 @@
 
 import Foundation
 
+/// A coordinator's root router: it routes ``AnyRoute`` and shows no alert, dialog or popover.
+public typealias SRRootRouter = SRRouter<AnyRoute, AlertEmptyRoute, ConfirmationDialogEmptyRoute, PopoverEmptyRoute>
+
 @MainActor
 public protocol SRRouteCoordinatorType: AnyObject {
     
     var identifier: String { get }
-    var rootRouter: SRRouter<AnyRoute> { get }
+    var rootRouter: SRRootRouter { get }
     var emitter: SRCoordinatorEmitter { get }
     var navigationStacks: [SRNavigationPath] { get }
     var activeNavigation: SRNavigationPath? { get }

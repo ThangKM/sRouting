@@ -7,39 +7,43 @@
 
 import SwiftUI
 
-struct DialogRouterModifier<Route>: ViewModifier where Route: SRRoute {
+struct DialogRouterModifier<Route, Alert, Dialog, Popover>: ViewModifier
+where Route: SRRoute, Alert: SRAlertRoute, Dialog: SRConfirmationDialogRoute, Popover: SRPopoverRoute {
     
-    private let dialogRoute: Route.ConfirmationDialogRoute
-    private let router: SRRouter<Route>
+    private let dialogRoute: Dialog
+    private let router: SRRouter<Route, Alert, Dialog, Popover>
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(SRContext.self) private var context: SRContext?
     
     ///Action test holder
     private let tests: UnitTestActions<Self>?
     
     /// Active state of action sheet
     @State private(set) var isActiveDialog: Bool = false
+    /// The dialog was requested while the router's sheet or cover is still closing.
+    @State private var isWaitingForModal: Bool = false
   
     @MainActor
     private var dialogTitleKey: LocalizedStringKey {
-        router.transition.confirmationDialog?.titleKey ?? ""
+        dialogRoute.titleKey
     }
     
     @MainActor
     private var dialogTitleVisibility: Visibility {
-        router.transition.confirmationDialog?.titleVisibility ?? .hidden
+        dialogRoute.titleVisibility
     }
     
     @MainActor
     private var dialogActions: some View {
-        router.transition.confirmationDialog?.actions
+        dialogRoute.actions
     }
     
     @MainActor
     private var dialogMessage: some View {
-        router.transition.confirmationDialog?.message
+        dialogRoute.message
     }
     
-    init(router: SRRouter<Route>, dialog: Route.ConfirmationDialogRoute, tests: UnitTestActions<Self>? = nil) {
+    init(router: SRRouter<Route, Alert, Dialog, Popover>, dialog: Dialog, tests: UnitTestActions<Self>? = nil) {
         self.router = router
         self.dialogRoute = dialog
         self.tests = tests
@@ -47,9 +51,7 @@ struct DialogRouterModifier<Route>: ViewModifier where Route: SRRoute {
     
     func body(content: Content) -> some View {
         #if os(iOS)
-        if #available(iOS 26.0, *) {
-            build(content: content)
-        } else if UIDevice.current.userInterfaceIdiom == .pad {
+        if usesAnchoredDialog {
             build(content: content)
         } else {
             content
@@ -72,15 +74,27 @@ struct DialogRouterModifier<Route>: ViewModifier where Route: SRRoute {
             dialogMessage
         })
         .onChange(of: router.transition, { oldValue, newValue in
-            guard newValue.type == .confirmationDialog
-                    && newValue.confirmationDialog == dialogRoute else { return }
-            if #available(iOS 26.0, *) {
-                isActiveDialog = true
-                tests?.didChangeTransition?(self)
-            } else if UIDevice.current.userInterfaceIdiom == .pad {
-                isActiveDialog = true
-                tests?.didChangeTransition?(self)
+            if newValue.confirmationDialog as? Dialog == dialogRoute {
+                guard usesAnchoredDialog else { return }
+                if router.isPresentingModal {
+                    isWaitingForModal = true
+                } else {
+                    activate()
+                }
+            } else if newValue.isPresentation {
+                // Another presentation from this router replaces the dialog: close it so it can't stay active.
+                isWaitingForModal = false
+                isActiveDialog = false
             }
+        })
+        .onChange(of: router.isPresentingModal, { oldValue, newValue in
+            guard !newValue, isWaitingForModal else { return }
+            isWaitingForModal = false
+            activate()
+        })
+        .onChange(of: context?.dismissAllSignal, { oldValue, newValue in
+            isWaitingForModal = false
+            resetActiveState()
         })
         .onChange(of: isActiveDialog, { oldValue, newValue in
             guard oldValue && !newValue else { return }
@@ -91,6 +105,13 @@ struct DialogRouterModifier<Route>: ViewModifier where Route: SRRoute {
 }
  
 extension DialogRouterModifier {
+
+    @MainActor
+    private func activate() {
+        isActiveDialog = true
+        tests?.didChangeTransition?(self)
+    }
+
     /// Reset all active state to false
     @MainActor
     func resetActiveState() {
@@ -105,6 +126,15 @@ extension DialogRouterModifier {
     }
 }
 
+#if os(iOS)
+/// On iOS 26+ and on iPad the dialog is anchored to its source view; otherwise ``RouterModifier`` presents it.
+@MainActor
+var usesAnchoredDialog: Bool {
+    if #available(iOS 26.0, *) { return true }
+    return UIDevice.current.userInterfaceIdiom == .pad
+}
+#endif
+
 extension View {
     
     /// Show confirmation dialog on iPad at the anchor view.
@@ -112,7 +142,7 @@ extension View {
     ///   - router: ``SRRouter``
     ///   - dialog: ``SRConfirmationDialogRoute``
     /// - Returns: `some View`
-    public func onDialogRouting<Route: SRRoute>(of router: SRRouter<Route>, for dialog: Route.ConfirmationDialogRoute) -> some View {
+    public func onDialogRouting<Route, Alert, Dialog, Popover>(of router: SRRouter<Route, Alert, Dialog, Popover>, for dialog: Dialog) -> some View {
         self.modifier(DialogRouterModifier(router: router, dialog: dialog))
     }
     
@@ -122,9 +152,9 @@ extension View {
     ///   - router: ``SRRouter``
     ///   - dialog: ``SRConfirmationDialogRoute``
     /// - Returns: `some View`
-    func onDialogRouting<Route: SRRoute>(of router: SRRouter<Route>,
-                                         for dialog: Route.ConfirmationDialogRoute,
-                                         tests: UnitTestActions<DialogRouterModifier<Route>>?) -> some View {
+    func onDialogRouting<Route, Alert, Dialog, Popover>(of router: SRRouter<Route, Alert, Dialog, Popover>,
+                                                        for dialog: Dialog,
+                                                        tests: UnitTestActions<DialogRouterModifier<Route, Alert, Dialog, Popover>>?) -> some View {
         self.modifier(DialogRouterModifier(router: router, dialog: dialog, tests: tests))
     }
 }

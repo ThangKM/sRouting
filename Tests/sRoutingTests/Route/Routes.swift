@@ -50,10 +50,6 @@ enum TestDialog: SRConfirmationDialogRoute {
 
 @sRoute
 enum TestRoute {
-    
-    typealias AlertRoute = TestErrorRoute
-    typealias ConfirmationDialogRoute = TestDialog
-    typealias PopoverRoute = TestPopover
 
     case home
     case emptyScreen
@@ -65,8 +61,17 @@ enum TestRoute {
 }
 
 @sRoute
+enum PrefixRoute {
+    case product, productReviews, cart
+
+    var screen: some View {
+        EmptyView()
+    }
+}
+
+@sRoute
 enum AppRoute {
-    case main(SRRouter<AppRoute>)
+    case main(SRRouter<AppRoute, AlertEmptyRoute, ConfirmationDialogEmptyRoute, PopoverEmptyRoute>)
     case login
     
     @MainActor @ViewBuilder
@@ -87,3 +92,12 @@ final class Coordinator { }
 
 @sRouteObserver(TestRoute.self)
 struct RouteObserver { }
+
+/// The router the tests use: ``TestRoute`` with the test alert, dialog and popover types.
+typealias TestRouter = SRRouter<TestRoute, TestErrorRoute, TestDialog, TestPopover>
+
+extension SRRouter where Route == TestRoute, Alert == TestErrorRoute, Dialog == TestDialog, Popover == TestPopover {
+    convenience init() {
+        self.init(TestRoute.self, alert: TestErrorRoute.self, dialog: TestDialog.self, popover: TestPopover.self)
+    }
+}

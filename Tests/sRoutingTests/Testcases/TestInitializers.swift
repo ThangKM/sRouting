@@ -38,7 +38,7 @@ struct TestInitializers {
     
     @Test
     func testInitTransitionWithAlert() {
-        let sut = SRTransition<TestRoute>.init(with: .timeOut)
+        let sut = SRTransition<TestRoute>.init(with: TestErrorRoute.timeOut)
         #expect(sut.alert != nil)
         #expect(sut.route == nil)
         #expect(sut.tabIndex == nil)

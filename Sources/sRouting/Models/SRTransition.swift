@@ -21,9 +21,10 @@ where Route: SRRoute {
         case push(Route)
         case present(Route)
         case sheet(Route)
-        case alert(Route.AlertRoute)
-        case confirmationDialog(Route.ConfirmationDialogRoute)
-        case popover(Route.PopoverRoute)
+        // Stored type-erased: the router's own alert, dialog and popover types aren't part of `Route`.
+        case alert(any SRAlertRoute)
+        case confirmationDialog(any SRConfirmationDialogRoute)
+        case popover(any SRPopoverRoute)
         case selectTab(any IntRawRepresentable)
         case popToRoute(any StringRawRepresentable)
         case openWindow(SRWindowTransition)
@@ -34,10 +35,13 @@ where Route: SRRoute {
     let transitionId: TimeIdentifier = .now
     let action: Action
     let transaction: WithTransaction?
+    /// Native `onDismiss` of the sheet or full screen cover this transition shows.
+    let onDismiss: AsyncActionVoid?
 
-    init(with action: Action, and transaction: WithTransaction? = .none) {
+    init(with action: Action, and transaction: WithTransaction? = .none, onDismiss: AsyncActionVoid? = .none) {
         self.action = action
         self.transaction = transaction
+        self.onDismiss = onDismiss
     }
 
     init(coordinator: CoordinatorRoute) {
@@ -48,11 +52,11 @@ where Route: SRRoute {
         self.init(with: .switchRoot(route), and: transaction)
     }
 
-    init(with route: Route.PopoverRoute, and transaction: WithTransaction? = .none) {
+    init(with route: some SRPopoverRoute, and transaction: WithTransaction? = .none) {
         self.init(with: .popover(route), and: transaction)
     }
 
-    init(with route: Route.ConfirmationDialogRoute, and transaction: WithTransaction? = .none) {
+    init(with route: some SRConfirmationDialogRoute, and transaction: WithTransaction? = .none) {
         self.init(with: .confirmationDialog(route), and: transaction)
     }
 
@@ -60,16 +64,17 @@ where Route: SRRoute {
         self.init(with: .selectTab(tab), and: transaction)
     }
 
-    init(with alert: Route.AlertRoute, and transaction: WithTransaction? = .none) {
+    init(with alert: some SRAlertRoute, and transaction: WithTransaction? = .none) {
         self.init(with: .alert(alert), and: transaction)
     }
 
-    init(with route: Route, and trigger: SRTriggerType, transaction: WithTransaction? = .none) {
+    init(with route: Route, and trigger: SRTriggerType, transaction: WithTransaction? = .none,
+         onDismiss: AsyncActionVoid? = .none) {
         switch trigger {
         case .push: self.init(with: .push(route), and: transaction)
-        case .sheet: self.init(with: .sheet(route), and: transaction)
+        case .sheet: self.init(with: .sheet(route), and: transaction, onDismiss: onDismiss)
         #if os(iOS) || os(tvOS)
-        case .present: self.init(with: .present(route), and: transaction)
+        case .present: self.init(with: .present(route), and: transaction, onDismiss: onDismiss)
         #endif
         }
     }
@@ -115,19 +120,27 @@ extension SRTransition {
         }
     }
 
-    var alert: Route.AlertRoute? {
+    var alert: (any SRAlertRoute)? {
         guard case .alert(let alert) = action else { return nil }
         return alert
     }
 
-    var confirmationDialog: Route.ConfirmationDialogRoute? {
+    var confirmationDialog: (any SRConfirmationDialogRoute)? {
         guard case .confirmationDialog(let dialog) = action else { return nil }
         return dialog
     }
 
-    var popover: Route.PopoverRoute? {
+    var popover: (any SRPopoverRoute)? {
         guard case .popover(let popover) = action else { return nil }
         return popover
+    }
+
+    /// Whether this transition shows a modal presentation: full screen cover, sheet, alert, dialog or popover.
+    var isPresentation: Bool {
+        switch action {
+        case .present, .sheet, .alert, .confirmationDialog, .popover: true
+        default: false
+        }
     }
 
     var tabIndex: (any IntRawRepresentable)? {
