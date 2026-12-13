@@ -131,17 +131,12 @@ fileprivate actor ProduceStream {
     typealias Continuation = AsyncStream<Element>.Continuation
     
     private var continuations: [String:Continuation] = [:]
-    private let cancelBag = CancelBag(duplicate: .cancelExisting)
     
     /// Events stream
     var stream: AsyncStream<Element> {
         AsyncStream { continuation in
             append(continuation)
         }
-    }
-    
-    deinit {
-        cancelBag.cancelAllInTask()
     }
 
     func produce(changes: Element) {

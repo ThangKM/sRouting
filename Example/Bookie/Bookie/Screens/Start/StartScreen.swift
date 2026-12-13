@@ -12,7 +12,7 @@ struct StartScreen: View {
     
     @State private var store: StartStore = .init()
     @State private var state = ScreenStates()
-    @State private var router = SRRouter(AppAlertsRoute.self)
+    @State private var router = AppRouter(AppRoute.self, alert: CommonAlertRoute.self)
 
     var body: some View {
         ZStack {

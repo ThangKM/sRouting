@@ -13,7 +13,7 @@ import SwiftData
 @Observable
 final class AppCoordinator { }
 
-@sRouteObserver(HomeRoute.self)
+@sRouteObserver(AppRoute.self, HomeRoute.self)
 struct RouteObserver { }
 
 @main

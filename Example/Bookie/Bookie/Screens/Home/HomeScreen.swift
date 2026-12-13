@@ -11,7 +11,7 @@ import SwiftData
 
 struct HomeScreen: View {
     
-    @State private var router = SRRouter(HomeRoute.self)
+    @State private var router = HomeRouter(HomeRoute.self, dialog: HomeDialogRoute.self)
     @State private var state = HomeState()
     @State private var store = HomeStore()
 

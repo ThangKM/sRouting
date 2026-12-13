@@ -10,7 +10,7 @@ import sRouting
 
 struct BookDetailScreen: View {
     
-    @State private var router = SRRouter(HomeRoute.self)
+    @State private var router = HomeRouter(HomeRoute.self, dialog: HomeDialogRoute.self)
     @State private var state: DetailState
     @State private var store = DetailStore()
 
@@ -42,12 +42,14 @@ struct BookDetailScreen: View {
                     Button("Delete") {
                         store.receive(action: .deleteBook)
                     }
-                    .onDialogRouting(of: router, for: .delete(confirmedAction: { }))
                     .abeeFont(size: 15, style: .regular)
                     .tint(Color.pink)
                     .foregroundStyle(.white)
                     .buttonStyle(.borderedProminent)
                     .disabled(state.isLoading)
+                    .onDialogRouting(of: router, for: .delete(confirmedAction: {
+                        store.receive(action: .confirmDeleteBook)
+                    }))
                 }
                 .frame(maxWidth: .infinity)
                 .padding()

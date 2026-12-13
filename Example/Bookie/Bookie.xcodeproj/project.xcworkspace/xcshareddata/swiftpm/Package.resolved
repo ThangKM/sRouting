@@ -6,8 +6,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/ThangKM/sRouting.git",
       "state" : {
-        "revision" : "45bef25487db94f7c1c747b49ad91b3fb3f8788b",
-        "version" : "1.2.0"
+        "revision" : "f59d38d6d2521a075920057fb557a48a277dac73",
+        "version" : "2.0.0"
       }
     },
     {

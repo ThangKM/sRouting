@@ -42,9 +42,6 @@ open class ScreenStates {
         }
     }
     
-    nonisolated
-    public let cancelBag = CancelBag(duplicate: .cancelExisting)
-    
     public init() { }
 
     public init(states: ScreenStates) {

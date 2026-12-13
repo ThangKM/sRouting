@@ -36,6 +36,7 @@ extension BookDetailScreen {
     
     enum DetailAction: Sendable, ActionLockable, LoadingTrackable {
         case deleteBook
+        case confirmDeleteBook
         case saveBook
         case stressTest
         case deleteAll
@@ -55,7 +56,7 @@ extension BookDetailScreen {
     actor DetailStore: ActionStore {
         
         private weak var state: DetailState?
-        private weak var router: SRRouter<HomeRoute>?
+        private weak var router: HomeRouter?
         
         private lazy var bookService = BookService()
         private let actionLocker = ActionLocker()
@@ -64,7 +65,7 @@ extension BookDetailScreen {
             self.state = state
         }
         
-        func binding(router: SRRouter<HomeRoute>) {
+        func binding(router: HomeRouter) {
             self.router = router
         }
     
@@ -78,6 +79,8 @@ extension BookDetailScreen {
                     try await _saveBook(book)
                 case .deleteBook:
                     await _confirmDeleteBook()
+                case .confirmDeleteBook:
+                    try await _deleteBook()
                 case .stressTest:
                     try await _stressTest()
                 case .deleteAll:
@@ -108,7 +111,7 @@ extension BookDetailScreen.DetailStore {
     func _confirmDeleteBook() async {
         await router?.show(dialog: .delete(confirmedAction: {[weak self] in
             Task {
-                try await self?._deleteBook()
+                try? await self?._deleteBook()
             }
         }))
     }

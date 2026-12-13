@@ -8,11 +8,18 @@
 import SwiftUI
 import sRouting
 
+typealias AppRouter = SRRouter<AppRoute, CommonAlertRoute, ConfirmationDialogEmptyRoute, PopoverEmptyRoute>
+
 @sRoute
 enum AppRoute {
     
+    // Root screens, switched with `router.switchTo(route:)`.
     case startScreen
     case homeScreen
+    
+    // One sub-route per feature.
+    @sSubRoute
+    case homeRoute(HomeRoute)
     
     @ViewBuilder @MainActor
     var screen: some View {
@@ -23,6 +30,8 @@ enum AppRoute {
         case .homeScreen:
             MainScreen()
                 .transition(.opacity)
+        case .homeRoute(let route):
+            route.screen
         }
     }
 }
@@ -37,8 +46,8 @@ struct MainScreen: View {
     }
 }
 
-//MARK: - AppAlertErrors
-enum AppAlertErrors: SRAlertRoute, CustomNSError, CustomStringConvertible  {
+//MARK: - Common Alerts
+enum CommonAlertRoute: SRAlertRoute, CustomNSError, CustomStringConvertible  {
     
     case failedSyncBooks
     
@@ -76,58 +85,3 @@ enum AppAlertErrors: SRAlertRoute, CustomNSError, CustomStringConvertible  {
     
 }
 
-struct AppAlertsRoute: SRRoute {
-
-    typealias AlertRoute = AppAlertErrors
-    
-    var path: String {
-        assertionFailure()
-        return "AppAlertsRoute.Unsuppported"
-    }
-    
-    var screen: some View {
-        assertionFailure()
-        return EmptyView()
-    }
-    
-}
-
-//MARK: - Confirmation Dialog
-
-enum AppConfirmationDialog: SRConfirmationDialogRoute {
-
-    case delete(confirmedAction: @Sendable @MainActor () -> Void)
-    
-    var titleKey: LocalizedStringKey {
-        switch self {
-        case .delete: return "Delete"
-        }
-    }
-    
-    var identifier: String {
-        switch self {
-        case .delete(_):
-            "Are you sure you want to delete this item?"
-        }
-    }
-    var titleVisibility: Visibility {
-        switch self {
-        case .delete: return .visible
-        }
-    }
-    
-    var actions: some View {
-        switch self {
-        case .delete(let action):
-            Button("YES", role: .destructive, action:  action)
-        }
-    }
-    
-    var message: some View {
-        switch self {
-        case .delete:
-            Text(identifier)
-                .abeeFont(size: 13, style: .regular)
-        }
-    }
-}

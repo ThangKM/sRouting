@@ -20,7 +20,7 @@ extension StartScreen {
     
     actor StartStore: ActionStore {
         
-        private weak var router: SRRouter<AppAlertsRoute>?
+        private weak var router: AppRouter?
         private weak var state: ScreenStates?
         
         private lazy var bookService: BookService = .init()
@@ -30,7 +30,7 @@ extension StartScreen {
             self.state = state
         }
         
-        func binding(router: SRRouter<AppAlertsRoute>) {
+        func binding(router: AppRouter) {
             self.router = router
         }
         

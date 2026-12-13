@@ -31,8 +31,9 @@ extension HomeScreen {
     actor HomeStore: ActionStore {
         
         private weak var state: HomeState?
-        private weak var router: SRRouter<HomeRoute>?
-        private let cancelBag = CancelBag(duplicate: .cancelExisting)
+        private weak var router: HomeRouter?
+        private var searchTask: Task<Void, any Error>?
+        private var observeChangesTask: Task<Void, any Error>?
         private var didObserveChanges: Bool = false
         
         private let bookService: BookService = .init()
@@ -47,7 +48,7 @@ extension HomeScreen {
             _observeBookChanges()
         }
         
-        func binding(router: SRRouter<HomeRoute>) {
+        func binding(router: HomeRouter) {
             guard self.router == nil else { return }
             self.router = router
         }
@@ -87,7 +88,8 @@ extension HomeScreen {
         }
         
         deinit {
-            cancelBag.cancelAllInTask()
+            searchTask?.cancel()
+            observeChangesTask?.cancel()
         }
     }
 }
@@ -106,7 +108,8 @@ extension HomeScreen.HomeStore {
     }
     
     private func _searchBooks(byText text: String) {
-        Task {
+        searchTask?.cancel()
+        searchTask = Task {
             searchLoadmoreToken = searchLoadmoreToken?.validate(for: text)
             let token = searchLoadmoreToken
             let result = try await bookService.searchBooks(query: text, nextToken: searchLoadmoreToken)
@@ -116,7 +119,7 @@ extension HomeScreen.HomeStore {
                 await state?.repaceAndBackupListBooks(books: result.models)
             }
             searchLoadmoreToken = result.nextToken
-        }.store(in: cancelBag, withIdentifier:#function)
+        }
     }
     
     private func _firstFetchAllBooks() async throws {
@@ -153,7 +156,7 @@ extension HomeScreen.HomeStore {
     private func _observeBookChanges() {
         guard !didObserveChanges else { return }
         didObserveChanges = true
-        Task.detached {[weak self] in
+        observeChangesTask = Task.detached {[weak self] in
             let stream = await DatabaseActor.shared.changesStream
             try Task.checkCancellation()
             for await changes in stream {
@@ -166,7 +169,7 @@ extension HomeScreen.HomeStore {
                     await self?._observeUpdated(from: ids)
                 }
             }
-        }.store(in: cancelBag, withIdentifier: "HommeStore.observeBookChanges")
+        }
     }
     
     nonisolated private func _observeInserted(from ids: [PersistentIdentifier]) async  {
