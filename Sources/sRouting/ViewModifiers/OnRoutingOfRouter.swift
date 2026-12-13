@@ -57,6 +57,16 @@ struct RouterModifier<Route>: ViewModifier where Route: SRRoute {
         (sheetItem ?? coverItem)?.route
     }
 
+    /// `alert(_:item:)` and `confirmationDialog(_:item:)` need the iOS 27 SDK. Use
+    /// `isPresented:presenting:`, as those overloads do, so Xcode 26 builds the package too.
+    private var isAlertPresented: Binding<Bool> {
+        Binding(get: { alert != nil }, set: { if !$0 { alert = nil } })
+    }
+
+    private var isDialogPresented: Binding<Bool> {
+        Binding(get: { dialog != nil }, set: { if !$0 { dialog = nil } })
+    }
+
     /// Whether any presentation is on screen.
     private var isPresenting: Bool {
         isActivePresent || isActiveSheet || isActivePopover || isActiveAlert || isActiveDialog
@@ -80,14 +90,15 @@ struct RouterModifier<Route>: ViewModifier where Route: SRRoute {
                 item.route.screen
                     .environment(context)
             }
-            .alert(alert?.titleKey ?? "", item: $alert) { alert in
+            .alert(alert?.titleKey ?? "", isPresented: isAlertPresented, presenting: alert) { alert in
                 alert.actions
             } message: { alert in
                 alert.message
             }
             .confirmationDialog(dialog?.titleKey ?? "",
-                                item: $dialog,
-                                titleVisibility: dialog?.titleVisibility ?? .hidden) { dialog in
+                                isPresented: isDialogPresented,
+                                titleVisibility: dialog?.titleVisibility ?? .hidden,
+                                presenting: dialog) { dialog in
                 dialog.actions
             } message: { dialog in
                 dialog.message
