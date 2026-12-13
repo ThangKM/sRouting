@@ -81,6 +81,11 @@ struct RouterModifier<Route>: ViewModifier where Route: SRRoute {
     }
     
     func body(content: Content) -> some View {
+        observeChanges(presentations(content))
+    }
+
+    /// Sheet, cover, alert, dialog and popover driven by the router.
+    private func presentations(_ content: Content) -> some View {
         content
             .fullScreenCoverIfAvailable(item: $coverItem, onDismiss: modalDidDismiss) { item in
                 item.route.screen
@@ -109,6 +114,11 @@ struct RouterModifier<Route>: ViewModifier where Route: SRRoute {
                 item.popover.content
                     .environment(context)
             }
+    }
+
+    /// Router transitions, dismiss signals and presentation state.
+    private func observeChanges(_ content: some View) -> some View {
+        content
             .onChange(of: context?.dismissAllSignal, { oldValue, newValue in
                 resetActiveState()
             })
